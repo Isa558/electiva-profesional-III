@@ -970,9 +970,12 @@
       <div class="field"><label>Nota máxima</label><input value="5" readonly><span class="field-hint">La escala del simulador es fija: de 0 a 5.</span></div>
       ${field('Nota mínima para aprobar', 'passing_grade', quiz?.passing_grade ?? 3, 'number', true, false, 'min="0" max="5" step="any"')}
       <section class="field full quiz-question-picker">
-        <div class="quiz-picker-heading"><div><label for="quiz-category-filter">Preguntas del cuestionario</label><p>Elige una categoría para encontrar preguntas y marca las que quieras incluir.</p></div><span class="quiz-selected-count" data-quiz-selected-count>${selectedIds.size} seleccionada${selectedIds.size === 1 ? '' : 's'}</span></div>
+        <div class="quiz-picker-heading"><div><label>Selecciona categorías y preguntas</label><p>Marca las categorías que quieres incluir y después elige las preguntas específicas.</p></div><span class="quiz-selected-count" data-quiz-selected-count>${selectedIds.size} preguntas</span></div>
+        <div class="quiz-category-heading"><span>Categorías del banco</span><div><button class="text-link" type="button" data-action="quiz-categories-all">Todas</button><button class="text-link" type="button" data-action="quiz-categories-clear">Ninguna</button></div></div>
+        <div class="quiz-category-list" aria-label="Selecciona las categorías">
+          ${categories.length ? categories.map(category => `<label class="quiz-category-chip"><input type="checkbox" name="quiz_categories" value="${category.id}" checked><span>${escapeHtml(category.name)}</span><small>${quizQuestions.filter(question => String(question.category) === String(category.id) && question.is_active).length}</small></label>`).join('') : '<span class="field-hint">No hay categorías con preguntas activas.</span>'}
+        </div>
         <div class="quiz-picker-toolbar">
-          <select id="quiz-category-filter" class="select-field" data-quiz-category-filter aria-label="Filtrar preguntas por categoría"><option value="">Todas las categorías</option>${categories.map(category => `<option value="${category.id}">${escapeHtml(category.name)}</option>`).join('')}</select>
           <input class="search-field" type="search" data-quiz-question-search placeholder="Buscar una pregunta..." aria-label="Buscar pregunta">
           <button class="btn btn-secondary" type="button" data-action="quiz-select-visible">Seleccionar visibles</button>
         </div>
@@ -991,18 +994,18 @@
   }
 
   function updateQuizQuestionPicker() {
-    const categoryId = $('[data-quiz-category-filter]')?.value || '';
+    const categories = new Set($$('[name="quiz_categories"]:checked', $('#modal-form')).map(input => input.value));
     const search = $('[data-quiz-question-search]')?.value.toLocaleLowerCase('es') || '';
     let visibleCount = 0;
     $$('[data-quiz-question-card]').forEach(card => {
-      const visible = (!categoryId || card.dataset.category === categoryId)
+      const visible = categories.has(card.dataset.category)
         && (!search || card.dataset.search.includes(search));
       card.hidden = !visible;
       if (visible && !card.querySelector('input').disabled) visibleCount += 1;
     });
     const selected = $$('[name="question_ids"]:checked').length;
     const count = $('[data-quiz-selected-count]');
-    if (count) count.textContent = `${selected} seleccionada${selected === 1 ? '' : 's'}`;
+    if (count) count.textContent = `${selected} pregunta${selected === 1 ? '' : 's'}`;
     const selectButton = $('[data-action="quiz-select-visible"]');
     if (selectButton) {
       selectButton.disabled = visibleCount === 0;
@@ -1559,6 +1562,9 @@
       else if (action === 'quiz-select-visible') {
         $$('[data-quiz-question-card]:not([hidden]) input[name="question_ids"]:not(:disabled)', $('#modal-form')).forEach(input => { input.checked = true; });
         updateQuizQuestionPicker();
+      } else if (action === 'quiz-categories-all' || action === 'quiz-categories-clear') {
+        $$('[name="quiz_categories"]', $('#modal-form')).forEach(input => { input.checked = action === 'quiz-categories-all'; });
+        updateQuizQuestionPicker();
       }
       else if (action === 'quiz-edit') openEdit('quizzes', id);
       else if (action === 'quiz-toggle') {
@@ -1613,7 +1619,14 @@
   });
   document.addEventListener('change', event => {
     if (event.target.matches('[data-status-filter]')) filterTable($('[data-table-search]') || { value: '' });
-    if (event.target.matches('[data-quiz-category-filter]')) updateQuizQuestionPicker();
+    if (event.target.matches('[name="quiz_categories"]')) {
+      if (!event.target.checked) {
+        $$('[data-quiz-question-card]').forEach(card => {
+          if (card.dataset.category === event.target.value) card.querySelector('[name="question_ids"]').checked = false;
+        });
+      }
+      updateQuizQuestionPicker();
+    }
     if (event.target.matches('[name="question_ids"]')) updateQuizQuestionPicker();
   });
   document.addEventListener('visibilitychange', () => {
