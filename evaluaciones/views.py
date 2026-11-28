@@ -438,6 +438,13 @@ def _report_attempts_for_user(user):
     return None, Response({'detail': 'Tu rol no puede consultar resultados.'}, status=status.HTTP_403_FORBIDDEN)
 
 
+def _student_can_review_quiz_attempts(user, quiz):
+    attempts = Attempt.objects.filter(user=user, quiz=quiz)
+    completed_attempts = attempts.filter(status=Attempt.Status.COMPLETED).count()
+    has_attempt_in_progress = attempts.filter(status=Attempt.Status.IN_PROGRESS).exists()
+    return completed_attempts >= quiz.attempts_allowed and not has_attempt_in_progress
+
+
 def _filtered_report_attempts(attempts, params):
     filters = {
         'year': params.get('year') or '',
@@ -699,6 +706,27 @@ class ReportView(APIView):
                     'started_at', 'submitted_at', 'status', 'grade', 'max_grade',
                 )
             } for attempt in serialized_results]
+            quiz_ids = {attempt['quiz'] for attempt in student_results}
+            completed_counts = dict(
+                all_attempts.filter(
+                    quiz_id__in=quiz_ids,
+                    status=Attempt.Status.COMPLETED,
+                )
+                .values('quiz_id')
+                .annotate(total=Count('id'))
+                .values_list('quiz_id', 'total')
+            )
+            quizzes_with_attempts_in_progress = set(
+                all_attempts.filter(
+                    quiz_id__in=quiz_ids,
+                    status=Attempt.Status.IN_PROGRESS,
+                ).values_list('quiz_id', flat=True).distinct()
+            )
+            for attempt in student_results:
+                attempt['answer_review_available'] = (
+                    completed_counts.get(attempt['quiz'], 0) >= attempt['attempts_allowed']
+                    and attempt['quiz'] not in quizzes_with_attempts_in_progress
+                )
             return Response({
                 'count': count,
                 'page': page,
@@ -922,7 +950,15 @@ class AttemptDetailView(APIView):
                 attempt.status == Attempt.Status.COMPLETED and 'results.view_own' not in role.permissions
             ):
                 return Response({'detail': 'Tu rol no puede consultar resultados.'}, status=status.HTTP_403_FORBIDDEN)
-            can_review_answers = False
+            can_review_answers = (
+                attempt.status == Attempt.Status.COMPLETED
+                and _student_can_review_quiz_attempts(request.user, attempt.quiz)
+            )
+            if attempt.status == Attempt.Status.COMPLETED and not can_review_answers:
+                return Response(
+                    {'detail': 'Podrás revisar las respuestas cuando finalices todos los intentos permitidos.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
         return Response(AttemptDetailSerializer(attempt, context={
             'request': request,
             'include_answer_review': can_review_answers and attempt.status == Attempt.Status.COMPLETED,

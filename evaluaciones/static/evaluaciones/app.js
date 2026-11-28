@@ -742,13 +742,16 @@
         <td>Intento ${escapeHtml(item.attempt_number)} de ${escapeHtml(item.attempts_allowed)}</td>
         <td>${escapeHtml(formatDate(item.submitted_at || item.started_at, { dateStyle: 'short', timeStyle: 'short' }))}</td>
         <td><strong>${item.grade === null ? 'Pendiente' : `${escapeHtml(formatGrade(item.grade))} / ${escapeHtml(formatGrade(item.max_grade))}`}</strong></td>
+        <td>${item.answer_review_available
+          ? `<button class="btn btn-secondary" data-action="attempt-detail" data-id="${item.id}">Ver respuestas</button>`
+          : '<small>Al completar todos los intentos</small>'}</td>
       </tr>`);
       const title = historyPage ? 'Historial de calificaciones' : 'Mis calificaciones';
-      const intro = 'Consulta tu nota y el resultado de cada intento. El detalle de respuestas y el análisis por ejes son exclusivos del docente.';
+      const intro = 'Consulta tu nota y cada intento. Podrás revisar las respuestas marcadas, las correctas y tus errores cuando finalices todos los intentos permitidos del cuestionario.';
       $('#page-content').innerHTML = `${heading(title, intro)}
         <section class="panel"><div class="panel-title"><div><h3>Mis intentos</h3><p>${report.count || 0} intento(s) registrados. Cada fila corresponde a un intento distinto.</p></div></div>
           ${toolbar('Buscar cuestionario', '')}
-          ${table(['CUESTIONARIO', 'INTENTO', 'FECHA', 'NOTA'], rows, 'Todavía no tienes intentos registrados.')}
+          ${table(['CUESTIONARIO', 'INTENTO', 'FECHA', 'NOTA', 'DETALLE'], rows, 'Todavía no tienes intentos registrados.')}
           <div class="heading-actions"><button class="btn btn-secondary" data-action="report-page" data-page-number="${Math.max(1, (report.page || 1) - 1)}" ${report.page <= 1 ? 'disabled' : ''}>Anterior</button>
           <span>Página ${report.page || 1} de ${report.pages || 1}</span>
           <button class="btn btn-secondary" data-action="report-page" data-page-number="${Math.min(report.pages || 1, (report.page || 1) + 1)}" ${report.page >= report.pages ? 'disabled' : ''}>Siguiente</button></div>
@@ -1408,20 +1411,17 @@
       <p>${escapeHtml(result.quiz_title)} · ${escapeHtml(formatDate(result.submitted_at))}</p>
       <div class="result-grade">${escapeHtml(formatGrade(result.grade))} <small>/ ${escapeHtml(formatGrade(result.max_grade))}</small></div>
       <p>Intento ${escapeHtml(result.attempt_number)} de ${escapeHtml(result.attempts_allowed)}.</p></div>
-      <section class="panel"><div class="panel-title"><div><h3>Tu calificación</h3><p>Si tienes más intentos permitidos, cada resultado aparecerá en Mis calificaciones.</p></div></div>
+      <section class="panel"><div class="panel-title"><div><h3>Tu calificación</h3><p>Podrás revisar tus respuestas cuando finalices todos los intentos permitidos del cuestionario.</p></div></div>
         <div class="heading-actions"><button class="btn btn-primary" data-action="navigate" data-page="my-results">Ver mis calificaciones</button><button class="btn btn-secondary" data-action="navigate" data-page="available">Volver a cuestionarios</button></div></section>`;
     try { await api.get('attempts/'); } catch (error) { console.error('No se pudo actualizar el historial tras finalizar.', error); }
   }
 
   async function showAttemptDetails(id) {
-    if (can('results.view_own') && !canAny(['results.view_all', 'results.view_assigned'])) {
-      toast('El detalle de respuestas está disponible únicamente para el docente.', 'error');
-      return;
-    }
     try {
       const attempt = await api.get(`attempts/${id}/`);
+      const ownOnly = can('results.view_own') && !canAny(['results.view_all', 'results.view_assigned']);
       const answerReview = Array.isArray(attempt.answer_review)
-        ? `<section class="panel"><div class="panel-title"><div><h3>Respuestas del estudiante</h3><p>Revisa la opción marcada y la respuesta correcta de cada pregunta.</p></div></div>
+        ? `<section class="panel"><div class="panel-title"><div><h3>${ownOnly ? 'Tus respuestas' : 'Respuestas del estudiante'}</h3><p>Revisa la opción marcada y la respuesta correcta de cada pregunta.</p></div></div>
           <div class="table-wrap"><table class="data-table"><thead><tr><th>PREGUNTA</th><th>RESPUESTA DEL ESTUDIANTE</th><th>RESPUESTA CORRECTA</th><th>RESULTADO</th><th>RETROALIMENTACIÓN</th></tr></thead><tbody>
           ${attempt.answer_review.map(answer => `<tr><td><strong>${escapeHtml(answer.question)}</strong><small>${escapeHtml(answer.category)}</small></td>
             <td>${answer.selected_letter ? `<strong>${escapeHtml(answer.selected_letter)}.</strong> ${escapeHtml(answer.selected_text)}` : 'Sin responder'}</td>

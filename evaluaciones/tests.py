@@ -444,10 +444,51 @@ class EvaluationApiTests(TestCase):
             {
                 'id', 'quiz', 'quiz_title', 'attempt_number', 'attempts_allowed',
                 'started_at', 'submitted_at', 'status', 'grade', 'max_grade',
+                'answer_review_available',
             },
         )
+        self.assertTrue(all(row['answer_review_available'] for row in report.data['results']))
         self.assertEqual(self.client.get('/api/reportes/?axis=Razonamiento').status_code, 403)
         self.assertEqual(self.client.get('/api/reportes/export/axes/').status_code, 403)
+
+    def test_student_answer_review_unlocks_only_after_all_attempts_are_completed(self):
+        first_attempt = Attempt.objects.create(
+            user=self.student,
+            quiz=self.quiz,
+            status=Attempt.Status.COMPLETED,
+            grade=Decimal('0.00'),
+            submitted_at=timezone.now(),
+        )
+        wrong_option = self.question.options.get(letter='B')
+        from .models import AttemptAnswer
+        AttemptAnswer.objects.create(
+            attempt=first_attempt,
+            question=self.question,
+            selected_option=wrong_option,
+        )
+        self.client.force_authenticate(self.student)
+
+        locked = self.client.get(f'/api/attempts/{first_attempt.pk}/')
+        self.assertEqual(locked.status_code, 403)
+        report_before_final_attempt = self.client.get('/api/reportes/')
+        self.assertFalse(report_before_final_attempt.data['results'][0]['answer_review_available'])
+
+        final_attempt = Attempt.objects.create(user=self.student, quiz=self.quiz)
+        still_locked = self.client.get(f'/api/attempts/{first_attempt.pk}/')
+        self.assertEqual(still_locked.status_code, 403)
+
+        final_attempt.status = Attempt.Status.COMPLETED
+        final_attempt.grade = Decimal('3.00')
+        final_attempt.submitted_at = timezone.now()
+        final_attempt.save(update_fields=['status', 'grade', 'submitted_at'])
+
+        unlocked = self.client.get(f'/api/attempts/{first_attempt.pk}/')
+        self.assertEqual(unlocked.status_code, 200)
+        self.assertEqual(unlocked.data['answer_review'][0]['selected_letter'], 'B')
+        self.assertFalse(unlocked.data['answer_review'][0]['is_correct'])
+        self.assertEqual(self.client.get(f'/api/attempts/{final_attempt.pk}/').status_code, 200)
+        report_after_final_attempt = self.client.get('/api/reportes/')
+        self.assertTrue(all(row['answer_review_available'] for row in report_after_final_attempt.data['results']))
 
     def test_admin_can_review_selected_and_correct_answers_for_completed_attempt(self):
         attempt = Attempt.objects.create(
