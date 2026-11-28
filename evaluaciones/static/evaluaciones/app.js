@@ -66,6 +66,8 @@
     reportPage: 1,
     availabilityRefreshId: null,
     availabilityRefreshing: false,
+    quizClockId: null,
+    pendingQuizStart: null,
     importDraft: null,
     importResult: null,
     modalSubmit: null,
@@ -309,6 +311,7 @@
     renderNavigation();
     if (can('quizzes.take') && !app.availabilityRefreshId) {
       app.availabilityRefreshId = window.setInterval(refreshStudentAvailable, 30000);
+      app.quizClockId = window.setInterval(updateQuizClock, 30000);
     }
     if (can('settings.manage')) {
       api.get('settings/').then(settings => {
@@ -440,6 +443,7 @@
       </div>
       ${student ? `<section class="panel" data-dashboard-available><div class="panel-title"><div><h3>Cuestionarios disponibles</h3><p>Se actualizan automáticamente mientras estás conectado.</p></div><button class="text-link" data-action="navigate" data-page="available">Ver cuestionarios →</button></div><div class="quiz-card-grid" data-dashboard-quizzes>${available.length ? available.slice(0, 2).map(quizCard).join('') : '<div class="empty-state">No hay cuestionarios publicados por ahora.</div>'}</div></section>` : ''}
     `;
+    updateQuizClock();
     if (student) resumePendingAttempt();
   }
 
@@ -459,8 +463,40 @@
     return `<article class="quiz-card"><div class="quiz-card-top"><h3>${escapeHtml(quiz.title)}</h3><span class="status-pill ${canStart ? 'pill-green' : 'pill-amber'}">${availability}</span></div>
       <p>${escapeHtml(quiz.description || 'Evaluación de competencias Saber TyT.')}</p>
       <div class="quiz-facts"><span>▤ ${escapeHtml(quiz.question_count)} preguntas</span><span>◷ ${escapeHtml(quiz.duration_minutes)} min</span><span>★ Nota máxima ${escapeHtml(formatGrade(quiz.max_grade))}</span><span>↻ ${escapeHtml(quiz.attempts_remaining)} intentos</span></div>
+      <div class="quiz-schedule" aria-label="Horario del cuestionario">
+        <div><span class="quiz-schedule-icon">↗</span><span><small>Inicia</small><b>${escapeHtml(formatDate(quiz.opens_at, { dateStyle: 'medium', timeStyle: 'short' }))}</b></span></div>
+        <div><span class="quiz-schedule-icon">↘</span><span><small>Termina</small><b>${escapeHtml(formatDate(quiz.closes_at, { dateStyle: 'medium', timeStyle: 'short' }))}</b></span></div>
+      </div>
+      <div class="quiz-window-status" data-quiz-opens="${escapeHtml(quiz.opens_at)}" data-quiz-closes="${escapeHtml(quiz.closes_at)}" data-quiz-attempts="${attemptsRemaining}"></div>
       ${quiz.created_by_name ? `<p class="quiz-teacher">Docente: ${escapeHtml(quiz.created_by_name)}</p>` : ''}
       <button class="btn btn-primary" type="button" data-action="start-quiz" data-id="${quiz.id}" ${canStart ? '' : 'disabled'}>${canStart ? 'Ver instrucciones y comenzar →' : availability}</button></article>`;
+  }
+
+  function durationUntil(value) {
+    const seconds = Math.max(0, Math.floor((new Date(value).getTime() - Date.now()) / 1000));
+    const days = Math.floor(seconds / 86400);
+    const hours = Math.floor((seconds % 86400) / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    if (days) return `${days} d ${hours} h`;
+    if (hours) return `${hours} h ${minutes} min`;
+    return `${minutes} min`;
+  }
+
+  function updateQuizClock() {
+    const now = Date.now();
+    $$('[data-quiz-opens]').forEach(status => {
+      const opensAt = new Date(status.dataset.quizOpens).getTime();
+      const closesAt = new Date(status.dataset.quizCloses).getTime();
+      if (Number(status.dataset.quizAttempts) < 1) {
+        status.textContent = 'Ya utilizaste todos tus intentos.';
+      } else if (now < opensAt) {
+        status.textContent = `Se habilita en ${durationUntil(status.dataset.quizOpens)}.`;
+      } else if (now > closesAt) {
+        status.textContent = 'El período para responder ya terminó.';
+      } else {
+        status.textContent = `Disponible · cierra en ${durationUntil(status.dataset.quizCloses)}.`;
+      }
+    });
   }
 
   function emptyTable(columns, message) {
@@ -641,6 +677,7 @@
     $('#page-content').innerHTML = `${heading('Evaluaciones disponibles', 'Consulta las condiciones antes de comenzar un intento.')}
       ${search}<div data-available-results>${availableResultsMarkup(quizzes)}</div>`;
     applyAvailableSearch();
+    updateQuizClock();
   }
 
   function availableResultsMarkup(quizzes) {
@@ -666,6 +703,7 @@
       if (app.page === 'available') {
         const results = $('[data-available-results]');
         if (results) results.innerHTML = availableResultsMarkup(quizzes);
+        updateQuizClock();
         const count = $('[data-available-count]');
         if (count) count.textContent = `${quizzes.length} cuestionario${quizzes.length === 1 ? '' : 's'} publicado${quizzes.length === 1 ? '' : 's'}`;
         const sync = $('[data-available-sync]');
@@ -676,6 +714,7 @@
         if (grid) grid.innerHTML = quizzes.length
           ? quizzes.slice(0, 2).map(quizCard).join('')
           : '<div class="empty-state">No hay cuestionarios publicados por ahora.</div>';
+        updateQuizClock();
         const count = $('[data-available-dashboard-count]');
         if (count) count.textContent = quizzes.length;
       }
@@ -853,6 +892,7 @@
   function closeModal() {
     $('#modal-root').hidden = true;
     $('#modal-root').replaceChildren();
+    app.pendingQuizStart = null;
   }
 
   function roleOptions(selectedId = '') {
@@ -1198,10 +1238,39 @@
       toast('No se encontró el cuestionario.', 'error');
       return;
     }
-    const accepted = window.confirm(`INSTRUCCIONES\n\n${quiz.title}\n\n• ${quiz.question_count} preguntas\n• Duración: ${quiz.duration_minutes} minutos\n• Nota máxima: ${formatGrade(quiz.max_grade)}\n• Intentos restantes: ${quiz.attempts_remaining}\n\nTu respuesta se guarda al seleccionarla. El tiempo inicia al comenzar. ¿Deseas iniciar ahora?`);
-    if (!accepted) return;
+    app.pendingQuizStart = quiz;
+    const body = `<div class="quiz-start-content">
+      <div class="quiz-start-banner"><span class="quiz-start-icon">▣</span><div><span class="eyebrow">LISTO PARA COMENZAR</span><h3>${escapeHtml(quiz.title)}</h3><p>${escapeHtml(quiz.description || 'Evaluación de competencias Saber TyT.')}</p></div></div>
+      <div class="quiz-start-schedule">
+        <div><span class="quiz-start-schedule-icon">↗</span><div><small>Fecha y hora de inicio</small><b>${escapeHtml(formatDate(quiz.opens_at, { dateStyle: 'full', timeStyle: 'short' }))}</b></div></div>
+        <div><span class="quiz-start-schedule-icon">↘</span><div><small>Fecha y hora de terminación</small><b>${escapeHtml(formatDate(quiz.closes_at, { dateStyle: 'full', timeStyle: 'short' }))}</b></div></div>
+      </div>
+      <div class="quiz-start-summary">
+        <div><b>${escapeHtml(quiz.question_count)}</b><small>Preguntas</small></div>
+        <div><b>${escapeHtml(quiz.duration_minutes)} min</b><small>Duración del intento</small></div>
+        <div><b>${escapeHtml(formatGrade(quiz.max_grade))}</b><small>Nota máxima</small></div>
+        <div><b>${escapeHtml(quiz.attempts_remaining)}</b><small>Intentos restantes</small></div>
+      </div>
+      <p class="quiz-start-note">El cronómetro empieza al iniciar. Tus respuestas se guardan automáticamente. Debes finalizar antes de que termine el tiempo del intento.</p>
+      <div class="form-message error-message" data-quiz-start-error hidden></div>
+      <div class="quiz-start-actions"><button class="btn btn-secondary" type="button" data-action="modal-close">Ahora no</button><button class="btn btn-primary" type="button" data-action="confirm-quiz-start">Comenzar evaluación →</button></div>
+    </div>`;
+    modal('Instrucciones de la evaluación', 'Revisa el horario y las condiciones antes de empezar.', body, { footer: false, wide: true });
+  }
+
+  async function startQuizAttempt() {
+    const quiz = app.pendingQuizStart;
+    if (!quiz) {
+      closeModal();
+      return;
+    }
+    const startButton = $('[data-action="confirm-quiz-start"]');
+    if (startButton) startButton.disabled = true;
+    const errorBox = $('[data-quiz-start-error]');
     try {
       app.activeAttempt = await api.post(`quizzes/${quiz.id}/attempts/`, {});
+      app.pendingQuizStart = null;
+      closeModal();
       app.currentQuestion = 0;
       app.submitting = false;
       app.pendingAnswers.clear();
@@ -1212,7 +1281,13 @@
       localStorage.setItem('saber-tyt-active-attempt', String(app.activeAttempt.id));
       navigate('exam');
     } catch (error) {
-      toast(error.message, 'error');
+      if (errorBox) {
+        errorBox.hidden = false;
+        errorBox.textContent = error.message;
+      } else {
+        toast(error.message, 'error');
+      }
+      if (startButton) startButton.disabled = false;
     }
   }
 
@@ -1514,7 +1589,9 @@
     } finally {
       clearInterval(app.timerId);
       clearInterval(app.availabilityRefreshId);
+      clearInterval(app.quizClockId);
       app.availabilityRefreshId = null;
+      app.quizClockId = null;
       localStorage.removeItem(ACCESS_KEY);
       localStorage.removeItem(REFRESH_KEY);
       localStorage.removeItem('saber-tyt-active-attempt');
@@ -1559,6 +1636,7 @@
         const question = lookup(app.questionsCache, id);
         await toggleActive('questions', id, question.is_active, 'la pregunta');
       } else if (action === 'quiz-new') showQuizForm();
+      else if (action === 'confirm-quiz-start') await startQuizAttempt();
       else if (action === 'quiz-select-visible') {
         $$('[data-quiz-question-card]:not([hidden]) input[name="question_ids"]:not(:disabled)', $('#modal-form')).forEach(input => { input.checked = true; });
         updateQuizQuestionPicker();

@@ -411,6 +411,42 @@ label { display: block; margin: 18px 0 8px; color: #314641; font-size: 12px; fon
   .quiz-picker-toolbar .btn { grid-column: 1 / -1; }
   .quiz-picker-heading { align-items: flex-start; flex-direction: column; }
   .quiz-category-chip { padding: 7px 9px; }
+}
+.quiz-schedule { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 11px 0 7px; border-top: 1px solid #eaf0f5; }
+.quiz-schedule > div { display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 9px; border: 1px solid #e8eef5; border-radius: 8px; background: #f8fafc; }
+.quiz-schedule-icon { display: grid; flex: 0 0 25px; place-items: center; width: 25px; height: 25px; color: #167c74; border-radius: 7px; background: #e6f5f1; font-size: 13px; font-weight: 700; }
+.quiz-schedule > div:last-child .quiz-schedule-icon { color: #a76b34; background: #fff1e5; }
+.quiz-schedule small, .quiz-schedule b { display: block; }
+.quiz-schedule small { margin: 1px 0 4px; color: #8391a4; font-size: 8px; }
+.quiz-schedule b { color: #3a526a; font-size: 9px; line-height: 1.4; }
+.quiz-window-status { min-height: 24px; padding: 5px 8px; margin: 0 0 3px; color: #347367; border-radius: 6px; background: #eff8f4; font-size: 9px; font-weight: 700; }
+.quiz-start-content { display: grid; gap: 15px; }
+.quiz-start-banner { display: flex; align-items: flex-start; gap: 13px; padding: 17px; border: 1px solid #dceee8; border-radius: 12px; background: linear-gradient(120deg, #f1faf6, #f6f9fd); }
+.quiz-start-icon { display: grid; flex: 0 0 42px; place-items: center; width: 42px; height: 42px; color: #167c74; border-radius: 12px; background: white; box-shadow: 0 4px 12px #163a5a0b; font-size: 19px; }
+.quiz-start-banner .eyebrow { color: #22877c; font-size: 8px; letter-spacing: 1px; }
+.quiz-start-banner h3 { margin: 5px 0; color: #203b55; font: 800 17px Manrope, sans-serif; }
+.quiz-start-banner p { margin: 0; color: #7e8da1; font-size: 10px; line-height: 1.5; }
+.quiz-start-schedule { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.quiz-start-schedule > div { display: flex; align-items: flex-start; gap: 10px; padding: 13px; border: 1px solid #e2eaf2; border-radius: 10px; background: white; }
+.quiz-start-schedule-icon { display: grid; flex: 0 0 30px; place-items: center; width: 30px; height: 30px; color: #167c74; border-radius: 9px; background: #e9f7f2; font-size: 15px; font-weight: 700; }
+.quiz-start-schedule > div:last-child .quiz-start-schedule-icon { color: #a76b34; background: #fff2e5; }
+.quiz-start-schedule small, .quiz-start-schedule b { display: block; }
+.quiz-start-schedule small { margin: 2px 0 6px; color: #8391a4; font-size: 9px; }
+.quiz-start-schedule b { color: #344d67; font-size: 11px; line-height: 1.5; }
+.quiz-start-summary { display: grid; grid-template-columns: repeat(4, 1fr); overflow: hidden; border: 1px solid #e3eaf2; border-radius: 10px; background: #fbfcfe; }
+.quiz-start-summary > div { display: grid; gap: 4px; padding: 12px 8px; border-right: 1px solid #e9eef4; text-align: center; }
+.quiz-start-summary > div:last-child { border-right: 0; }
+.quiz-start-summary b { color: #1c7770; font: 800 15px Manrope, sans-serif; }
+.quiz-start-summary small { color: #8492a5; font-size: 8px; line-height: 1.35; }
+.quiz-start-note { padding: 11px 13px; margin: 0; color: #687b91; border-left: 3px solid #69b49d; border-radius: 6px; background: #f2f8f6; font-size: 10px; line-height: 1.6; }
+.quiz-start-actions { display: flex; justify-content: flex-end; gap: 9px; padding-top: 3px; }
+@media (max-width: 600px) {
+  .quiz-schedule, .quiz-start-schedule { grid-template-columns: 1fr; }
+  .quiz-start-summary { grid-template-columns: 1fr 1fr; }
+  .quiz-start-summary > div:nth-child(2) { border-right: 0; }
+  .quiz-start-summary > div:nth-child(-n+2) { border-bottom: 1px solid #e9eef4; }
+  .quiz-start-actions { flex-direction: column-reverse; }
+  .quiz-start-actions .btn { width: 100%; }
   .login-promo-copy h1 { margin: 12px 0 9px; font-size: clamp(36px, 10vw, 52px); letter-spacing: -1.8px; }
   .login-promo-copy > p { font-size: 12px; line-height: 1.55; }
   .login-benefits { grid-template-columns: 1fr; gap: 7px; margin-top: 13px; font-size: 10px; }
