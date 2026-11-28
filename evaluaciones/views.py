@@ -32,6 +32,7 @@ from .demo_accounts import DEMO_ACCOUNTS, DEMO_PASSWORD, demo_accounts_are_ready
 from .permissions import HasRolePermission
 from .serializers import (
     AttemptAnswerSerializer,
+    AttemptDetailSerializer,
     AttemptSerializer,
     AvailableQuizSerializer,
     CategorySerializer,
@@ -817,21 +818,23 @@ class ReportExportView(APIView):
 
 
 class AttemptDetailView(APIView):
-    serializer_class = AttemptSerializer
+    serializer_class = AttemptDetailSerializer
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk):
         attempt = get_object_or_404(Attempt.objects.select_related('quiz', 'user'), pk=pk)
+        can_review_answers = request.user.is_superuser
         if attempt.user_id != request.user.id:
-            if request.user.is_superuser:
-                pass
-            else:
+            if not request.user.is_superuser:
                 try:
                     role = request.user.profile.role
                 except UserProfile.DoesNotExist:
                     return Response({'detail': 'No tienes permiso para consultar este intento.'}, status=status.HTTP_403_FORBIDDEN)
                 can_view_assigned = 'results.view_assigned' in role.permissions and attempt.quiz.created_by_id == request.user.id
-                if not role.is_active or not ('results.view_all' in role.permissions or can_view_assigned):
+                can_review_answers = role.is_active and (
+                    'results.view_all' in role.permissions or can_view_assigned
+                )
+                if not can_review_answers:
                     return Response({'detail': 'No tienes permiso para consultar este intento.'}, status=status.HTTP_403_FORBIDDEN)
         elif not request.user.is_superuser:
             try:
@@ -844,7 +847,10 @@ class AttemptDetailView(APIView):
                 attempt.status == Attempt.Status.COMPLETED and 'results.view_own' not in role.permissions
             ):
                 return Response({'detail': 'Tu rol no puede consultar resultados.'}, status=status.HTTP_403_FORBIDDEN)
-        return Response(AttemptSerializer(attempt).data)
+        return Response(AttemptDetailSerializer(attempt, context={
+            'request': request,
+            'include_answer_review': can_review_answers and attempt.status == Attempt.Status.COMPLETED,
+        }).data)
 
 
 class AttemptAnswerView(APIView):

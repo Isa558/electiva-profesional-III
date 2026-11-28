@@ -401,6 +401,41 @@ class EvaluationApiTests(TestCase):
         self.assertEqual(Decimal(submitted.data['grade']), Decimal('5.00'))
         self.assertEqual(submitted.data['status'], Attempt.Status.COMPLETED)
         self.assertEqual(submitted.data['questions'], [])
+        student_detail = self.client.get(f"/api/attempts/{start.data['id']}/")
+        self.assertNotIn('answer_review', student_detail.data)
+        self.assertNotIn('is_correct', str(student_detail.data))
+
+    def test_admin_can_review_selected_and_correct_answers_for_completed_attempt(self):
+        attempt = Attempt.objects.create(
+            user=self.student,
+            quiz=self.quiz,
+            status=Attempt.Status.COMPLETED,
+            grade=Decimal('0.00'),
+            submitted_at=timezone.now(),
+        )
+        wrong_option = self.question.options.get(letter='B')
+        from .models import AttemptAnswer
+        AttemptAnswer.objects.create(
+            attempt=attempt,
+            question=self.question,
+            selected_option=wrong_option,
+        )
+
+        self.client.force_authenticate(self.admin)
+        response = self.client.get(f'/api/attempts/{attempt.pk}/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['answer_review'], [{
+            'question_id': self.question.pk,
+            'question': self.question.stem,
+            'category': self.category.name,
+            'selected_letter': 'B',
+            'selected_text': '5',
+            'correct_letter': 'A',
+            'correct_text': '4',
+            'is_correct': False,
+            'feedback': '',
+        }])
 
     def test_student_cannot_read_another_users_attempt(self):
         attempt = Attempt.objects.create(user=self.student, quiz=self.quiz)

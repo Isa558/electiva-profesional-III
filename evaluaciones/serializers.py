@@ -296,6 +296,18 @@ class StudentQuestionSerializer(serializers.ModelSerializer):
         fields = ['id', 'stem', 'base_text', 'type', 'category', 'options']
 
 
+class AttemptAnswerReviewSerializer(serializers.Serializer):
+    question_id = serializers.IntegerField()
+    question = serializers.CharField()
+    category = serializers.CharField()
+    selected_letter = serializers.CharField(allow_blank=True)
+    selected_text = serializers.CharField(allow_blank=True)
+    correct_letter = serializers.CharField(allow_blank=True)
+    correct_text = serializers.CharField(allow_blank=True)
+    is_correct = serializers.BooleanField()
+    feedback = serializers.CharField(allow_blank=True)
+
+
 class AttemptSerializer(serializers.ModelSerializer):
     quiz_title = serializers.CharField(source='quiz.title', read_only=True)
     student_username = serializers.CharField(source='user.username', read_only=True)
@@ -329,6 +341,32 @@ class AttemptSerializer(serializers.ModelSerializer):
             for answer in attempt.answers.exclude(selected_option=None)
         }
 
+    def build_answer_review(self, attempt):
+        if not self.context.get('include_answer_review'):
+            return []
+        answers = {
+            answer.question_id: answer
+            for answer in attempt.answers.select_related('selected_option')
+        }
+        review = []
+        questions = attempt.quiz.questions.select_related('category').prefetch_related('options')
+        for question in questions:
+            answer = answers.get(question.pk)
+            selected = answer.selected_option if answer else None
+            correct = next((option for option in question.options.all() if option.is_correct), None)
+            review.append({
+                'question_id': question.pk,
+                'question': question.stem,
+                'category': question.category.name,
+                'selected_letter': selected.letter if selected else '',
+                'selected_text': selected.text if selected else '',
+                'correct_letter': correct.letter if correct else '',
+                'correct_text': correct.text if correct else '',
+                'is_correct': bool(selected and correct and selected.pk == correct.pk),
+                'feedback': question.feedback,
+            })
+        return AttemptAnswerReviewSerializer(review, many=True).data
+
     @extend_schema_field(serializers.CharField())
     def get_student_name(self, attempt):
         return attempt.user.get_full_name() or attempt.user.get_username()
@@ -357,6 +395,24 @@ class AttemptSerializer(serializers.ModelSerializer):
         ended_at = attempt.submitted_at or timezone.now()
         elapsed = max(0, (ended_at - attempt.started_at).total_seconds())
         return int(elapsed // 60)
+
+
+class AttemptDetailSerializer(AttemptSerializer):
+    answer_review = serializers.SerializerMethodField()
+
+    class Meta(AttemptSerializer.Meta):
+        fields = [*AttemptSerializer.Meta.fields, 'answer_review']
+        read_only_fields = fields
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if not self.context.get('include_answer_review') or instance.status != Attempt.Status.COMPLETED:
+            data.pop('answer_review', None)
+        return data
+
+    @extend_schema_field(AttemptAnswerReviewSerializer(many=True))
+    def get_answer_review(self, attempt):
+        return self.build_answer_review(attempt)
 
 
 class SystemSettingsSerializer(serializers.ModelSerializer):

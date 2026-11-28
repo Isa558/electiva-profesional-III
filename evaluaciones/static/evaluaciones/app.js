@@ -1223,6 +1223,16 @@
   async function showAttemptDetails(id) {
     try {
       const attempt = await api.get(`attempts/${id}/`);
+      const answerReview = Array.isArray(attempt.answer_review)
+        ? `<section class="panel"><div class="panel-title"><div><h3>Respuestas del estudiante</h3><p>Revisa la opción marcada y la respuesta correcta de cada pregunta.</p></div></div>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>PREGUNTA</th><th>RESPUESTA DEL ESTUDIANTE</th><th>RESPUESTA CORRECTA</th><th>RESULTADO</th><th>RETROALIMENTACIÓN</th></tr></thead><tbody>
+          ${attempt.answer_review.map(answer => `<tr><td><strong>${escapeHtml(answer.question)}</strong><small>${escapeHtml(answer.category)}</small></td>
+            <td>${answer.selected_letter ? `<strong>${escapeHtml(answer.selected_letter)}.</strong> ${escapeHtml(answer.selected_text)}` : 'Sin responder'}</td>
+            <td><strong>${escapeHtml(answer.correct_letter)}.</strong> ${escapeHtml(answer.correct_text)}</td>
+            <td><span class="status-pill ${answer.is_correct ? 'pill-green' : 'pill-red'}">${answer.is_correct ? 'Correcta' : 'Incorrecta'}</span></td>
+            <td>${escapeHtml(answer.feedback || '—')}</td></tr>`).join('') || '<tr><td colspan="5">Este intento no tiene preguntas para revisar.</td></tr>'}
+          </tbody></table></div></section>`
+        : '<div class="callout">Las respuestas correctas no se exponen en este detalle.</div>';
       const body = `<div class="profile-detail"><span>Estudiante</span><span>${escapeHtml(attempt.student_name || attempt.student_username)}${attempt.student_code ? ` · ${escapeHtml(attempt.student_code)}` : ''}</span></div>
         <div class="profile-detail"><span>Cuestionario</span><span>${escapeHtml(attempt.quiz_title)}</span></div>
         <div class="profile-detail"><span>Número de intento</span><span>${escapeHtml(attempt.attempt_number)}</span></div>
@@ -1231,7 +1241,7 @@
         <div class="profile-detail"><span>Finalización</span><span>${escapeHtml(formatDate(attempt.submitted_at))}</span></div>
         <div class="profile-detail"><span>Duración</span><span>${escapeHtml(attempt.elapsed_minutes)} min</span></div>
         <div class="profile-detail"><span>Nota</span><span>${attempt.grade === null ? 'Pendiente' : `${escapeHtml(attempt.grade)} / ${escapeHtml(attempt.max_grade)}`}</span></div>
-        <div class="callout">Las respuestas correctas no se exponen en este detalle. La calificación es calculada por Django al finalizar.</div>`;
+        ${attempt.answer_review ? answerReview : '<div class="callout">La calificación es calculada por Django al finalizar.</div>'}`;
       modal('Detalle del intento', 'Información del intento seleccionado.', body, { footer: false });
     } catch (error) { toast(error.message, 'error'); }
   }
