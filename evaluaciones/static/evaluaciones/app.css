@@ -111,12 +111,6 @@ label { display: block; margin: 18px 0 8px; color: #314641; font-size: 12px; fon
 .icon-button { display: grid; place-items: center; width: 32px; height: 32px; color: #527066; border: 1px solid var(--line); border-radius: 7px; background: white; }
 .icon-button:hover { color: var(--green); background: #f2f8f5; }
 .today-label { color: #84928d; font-size: 10px; }
-.profile-chip { display: flex; align-items: center; gap: 8px; padding: 5px 0 5px 12px; border: 0; border-left: 1px solid var(--line); background: transparent; text-align: left; }
-.avatar-small { width: 32px; height: 32px; flex-basis: 32px; font-size: 10px; }
-.profile-chip b, .profile-chip small { display: block; white-space: nowrap; }
-.profile-chip b { color: #31433d; font-size: 10px; }
-.profile-chip small { margin-top: 3px; color: #8a9993; font-size: 9px; }
-.chevron { margin-left: 4px; color: #95a29d; font-size: 13px; }
 .page-content { width: 100%; max-width: 1420px; flex: 1; padding: 29px 34px 38px; margin: 0 auto; }
 .app-footer { display: flex; justify-content: space-between; gap: 10px; padding: 14px 34px 18px; color: #9aa7a2; font-size: 9px; }
 .footer-dot { display: inline-block; width: 3px; height: 3px; margin: 0 5px 2px; border-radius: 50%; background: #6fa697; }
@@ -407,9 +401,6 @@ label { display: block; margin: 18px 0 8px; color: #314641; font-size: 12px; fon
   .topbar h1 { font-size: 16px; }
   .topbar-right { gap: 8px; }
   .today-label { display: none; }
-  .profile-chip { padding-left: 8px; }
-  .profile-chip > span:not(.avatar):not(.chevron) { display: none; }
-  .chevron { display: none; }
   .page-content { padding: 19px 14px 28px; }
   .app-footer { padding: 12px 14px 16px; font-size: 8px; }
   .app-footer span:last-child { display: none; }

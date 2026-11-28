@@ -291,9 +291,6 @@
     $('#sidebar-name').textContent = name;
     $('#sidebar-role').textContent = app.user.role;
     $('#sidebar-avatar').textContent = avatar;
-    $('#top-name').textContent = name;
-    $('#top-role').textContent = app.user.role;
-    $('#top-avatar').textContent = avatar;
     $('#today-label').textContent = new Date().toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
     $('#current-year').textContent = new Date().getFullYear();
   }
