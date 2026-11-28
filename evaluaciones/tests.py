@@ -490,6 +490,67 @@ class EvaluationApiTests(TestCase):
         report_after_final_attempt = self.client.get('/api/reportes/')
         self.assertTrue(all(row['answer_review_available'] for row in report_after_final_attempt.data['results']))
 
+    def test_student_can_review_answers_after_submitting_last_allowed_attempt(self):
+        wrong_option = self.question.options.get(letter='B')
+        self.client.force_authenticate(self.student)
+        attempt_ids = []
+        grades = []
+
+        for option in (wrong_option, self.correct_option):
+            start = self.client.post(f'/api/quizzes/{self.quiz.pk}/attempts/', {}, format='json')
+            self.assertEqual(start.status_code, 201, start.data)
+            attempt_ids.append(start.data['id'])
+            question = start.data['questions'][0]
+            answer = self.client.post(
+                f"/api/attempts/{start.data['id']}/answers/",
+                {'question_id': question['id'], 'option_id': option.id},
+                format='json',
+            )
+            self.assertEqual(answer.status_code, 200, answer.data)
+            submitted = self.client.post(f"/api/attempts/{start.data['id']}/submit/", {}, format='json')
+            self.assertEqual(submitted.status_code, 200, submitted.data)
+            grades.append(Decimal(submitted.data['grade']))
+            if len(attempt_ids) == 1:
+                self.assertEqual(
+                    self.client.get(f"/api/attempts/{attempt_ids[0]}/").status_code,
+                    403,
+                )
+
+        self.assertEqual(grades, [Decimal('0.00'), Decimal('5.00')])
+        report = self.client.get('/api/reportes/')
+        self.assertTrue(all(row['answer_review_available'] for row in report.data['results']))
+        for attempt_id, selected_letter, expected_correct in (
+            (attempt_ids[0], 'B', False),
+            (attempt_ids[1], 'A', True),
+        ):
+            detail = self.client.get(f'/api/attempts/{attempt_id}/')
+            self.assertEqual(detail.status_code, 200, detail.data)
+            self.assertEqual(detail.data['answer_review'][0]['selected_letter'], selected_letter)
+            self.assertEqual(detail.data['answer_review'][0]['is_correct'], expected_correct)
+
+    def test_completed_attempts_unlock_review_even_if_an_extra_attempt_is_in_progress(self):
+        self.quiz.attempts_allowed = 2
+        self.quiz.save(update_fields=['attempts_allowed'])
+        completed_attempts = [
+            Attempt.objects.create(
+                user=self.student,
+                quiz=self.quiz,
+                status=Attempt.Status.COMPLETED,
+                grade=Decimal(grade),
+                submitted_at=timezone.now(),
+            )
+            for grade in ('2.00', '5.00')
+        ]
+        Attempt.objects.create(user=self.student, quiz=self.quiz, status=Attempt.Status.IN_PROGRESS)
+        self.client.force_authenticate(self.student)
+
+        detail = self.client.get(f'/api/attempts/{completed_attempts[0].pk}/')
+        report = self.client.get('/api/reportes/')
+
+        self.assertEqual(detail.status_code, 200, detail.data)
+        self.assertIn('answer_review', detail.data)
+        self.assertTrue(all(row['answer_review_available'] for row in report.data['results']))
+
     def test_teacher_report_groups_attempts_per_student_and_shows_highest_grade(self):
         self.quiz.attempts_allowed = 3
         self.quiz.save(update_fields=['attempts_allowed'])

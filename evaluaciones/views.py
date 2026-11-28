@@ -441,8 +441,7 @@ def _report_attempts_for_user(user):
 def _student_can_review_quiz_attempts(user, quiz):
     attempts = Attempt.objects.filter(user=user, quiz=quiz)
     completed_attempts = attempts.filter(status=Attempt.Status.COMPLETED).count()
-    has_attempt_in_progress = attempts.filter(status=Attempt.Status.IN_PROGRESS).exists()
-    return completed_attempts >= quiz.attempts_allowed and not has_attempt_in_progress
+    return completed_attempts >= quiz.attempts_allowed
 
 
 def _filtered_report_attempts(attempts, params):
@@ -719,16 +718,9 @@ class ReportView(APIView):
                 .annotate(total=Count('id'))
                 .values_list('quiz_id', 'total')
             )
-            quizzes_with_attempts_in_progress = set(
-                all_attempts.filter(
-                    quiz_id__in=quiz_ids,
-                    status=Attempt.Status.IN_PROGRESS,
-                ).values_list('quiz_id', flat=True).distinct()
-            )
             for attempt in student_results:
                 attempt['answer_review_available'] = (
                     completed_counts.get(attempt['quiz'], 0) >= attempt['attempts_allowed']
-                    and attempt['quiz'] not in quizzes_with_attempts_in_progress
                 )
             return Response({
                 'count': count,
