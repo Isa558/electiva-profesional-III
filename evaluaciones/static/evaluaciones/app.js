@@ -583,22 +583,37 @@
     const [quizzes, questions] = await Promise.all([api.get('quizzes/'), api.get('questions/')]);
     app.quizzesCache = quizzes;
     app.questionsCache = questions;
-    const rows = quizzes.map(quiz => `<tr data-active="${quiz.is_active}" data-search="${escapeHtml(`${quiz.title} ${quiz.description}`.toLocaleLowerCase('es'))}">
+    const now = Date.now();
+    const rows = quizzes.map(quiz => {
+      const opensAt = new Date(quiz.opens_at).getTime();
+      const closesAt = new Date(quiz.closes_at).getTime();
+      const publicationStatus = !quiz.is_active
+        ? ['Deshabilitado', false]
+        : quiz.question_count < 1
+          ? ['Sin preguntas activas', false]
+          : now < opensAt
+            ? ['Programado', false]
+            : now > closesAt
+              ? ['Cerrado', false]
+              : ['Disponible para estudiantes', true];
+      return `<tr data-active="${quiz.is_active}" data-search="${escapeHtml(`${quiz.title} ${quiz.description}`.toLocaleLowerCase('es'))}">
       <td><strong>${escapeHtml(quiz.title)}</strong><small>${escapeHtml(quiz.description || 'Sin descripción')}</small></td>
       <td>${quiz.question_count}</td><td>${escapeHtml(quiz.duration_minutes)} min</td>
       <td>${escapeHtml(formatDate(quiz.opens_at))}<small>Cierra ${escapeHtml(formatDate(quiz.closes_at))}</small></td>
-      <td>${escapeHtml(quiz.attempts_allowed)}</td><td>${statusPill(quiz.is_active, 'Habilitado', 'Deshabilitado')}</td>
-      <td><div class="table-actions"><button class="icon-action" data-action="quiz-edit" data-id="${quiz.id}" title="Editar cuestionario">✎</button><button class="icon-action ${quiz.is_active ? 'danger' : ''}" data-action="quiz-toggle" data-id="${quiz.id}" title="${quiz.is_active ? 'Deshabilitar' : 'Habilitar'}">${quiz.is_active ? '⊘' : '✓'}</button></div></td></tr>`);
+      <td>${escapeHtml(quiz.attempts_allowed)}</td><td><span class="status-pill ${publicationStatus[1] ? 'pill-green' : 'pill-amber'}">${escapeHtml(publicationStatus[0])}</span></td>
+      <td><div class="table-actions"><button class="icon-action" data-action="quiz-edit" data-id="${quiz.id}" title="Editar cuestionario">✎</button><button class="icon-action ${quiz.is_active ? 'danger' : ''}" data-action="quiz-toggle" data-id="${quiz.id}" title="${quiz.is_active ? 'Deshabilitar' : 'Habilitar'}">${quiz.is_active ? '⊘' : '✓'}</button></div></td></tr>`;
+    });
     $('#page-content').innerHTML = `${heading('Cuestionarios', 'Configura evaluaciones, disponibilidad, preguntas y número de intentos.', '<button class="btn btn-primary" data-action="quiz-new">＋ Crear cuestionario</button>')}
+      <div class="callout">Un cuestionario se muestra al estudiante cuando está habilitado, tiene preguntas activas y la fecha actual está entre apertura y cierre. Revisa el estado de publicación de cada fila.</div>
       ${toolbar('Buscar cuestionario', `<select class="select-field" data-status-filter><option value="">Todos los estados</option><option value="true">Habilitados</option><option value="false">Deshabilitados</option></select>`)}
-      ${table(['CUESTIONARIO', 'PREGUNTAS', 'DURACIÓN', 'DISPONIBILIDAD', 'INTENTOS', 'ESTADO', 'ACCIONES'], rows, 'Aún no hay cuestionarios configurados.')}`;
+      ${table(['CUESTIONARIO', 'PREGUNTAS', 'DURACIÓN', 'DISPONIBILIDAD', 'INTENTOS', 'PUBLICACIÓN', 'ACCIONES'], rows, 'Aún no hay cuestionarios configurados.')}`;
     bindTableFilters();
   }
 
   async function renderAvailable() {
     const quizzes = await api.get('quizzes/available/');
     app.availableQuizzes = quizzes;
-    const search = `<div class="toolbar"><input class="search-field" type="search" data-quiz-search placeholder="Buscar evaluaciones"><span class="count-note">${quizzes.length} disponible${quizzes.length === 1 ? '' : 's'}</span></div>`;
+    const search = `<div class="toolbar"><input class="search-field" type="search" data-quiz-search placeholder="Buscar evaluaciones"><span class="count-note">${quizzes.length} disponible${quizzes.length === 1 ? '' : 's'}</span><button class="btn btn-secondary" type="button" data-action="refresh-available">Actualizar lista</button></div>`;
     $('#page-content').innerHTML = `${heading('Evaluaciones disponibles', 'Consulta las condiciones antes de comenzar un intento.')}
       ${search}${quizzes.length ? `<div class="quiz-card-grid">${quizzes.map(quizCard).join('')}</div>` : '<div class="panel empty-state"><div class="empty-icon">▣</div>No hay cuestionarios habilitados para tu cuenta en este momento.</div>'}`;
     $('[data-quiz-search]')?.addEventListener('input', event => {
@@ -886,7 +901,7 @@
       ${field('Nota mínima para aprobar', 'passing_grade', quiz?.passing_grade ?? 3, 'number', true, false, 'min="0" max="5" step="0.01')}
       <div class="field full"><label for="quiz-questions">Preguntas * <span class="field-hint">Mantén presionada Ctrl (Windows) o ⌘ (Mac) para seleccionar varias.</span></label>
         <select id="quiz-questions" name="question_ids" multiple required size="6">${quizQuestions.map(question => `<option value="${question.id}" ${selectedIds.has(question.id) ? 'selected' : ''}>${escapeHtml(question.category_name)}${question.is_active ? '' : ' (inactiva)'} · ${escapeHtml(question.stem.slice(0, 110))}</option>`).join('')}</select></div>
-      <div class="field full"><label><input type="checkbox" name="is_active" ${quiz?.is_active ? 'checked' : ''}> Cuestionario habilitado</label><span class="field-hint">Solo se mostrará dentro de su ventana de disponibilidad.</span></div>
+      <div class="field full"><label><input type="checkbox" name="is_active" ${quiz ? (quiz.is_active ? 'checked' : '') : 'checked'}> Cuestionario habilitado</label><span class="field-hint">Solo se mostrará dentro de sus fechas, si tiene preguntas activas.</span></div>
       <div class="field full" data-form-error hidden></div></form>`;
     modal(quiz ? 'Editar cuestionario' : 'Crear cuestionario', 'Define fechas, duración, preguntas e intentos permitidos.', body, { wide: true });
   }
@@ -1434,7 +1449,8 @@
       else if (action === 'quiz-toggle') {
         const quiz = lookup(app.quizzesCache, id);
         await toggleActive('quizzes', id, quiz.is_active, `el cuestionario ${quiz.title}`);
-      } else if (action === 'profile-edit') showProfileForm();
+      } else if (action === 'refresh-available') await renderAvailable();
+      else if (action === 'profile-edit') showProfileForm();
       else if (action === 'password-edit') showPasswordForm();
       else if (action === 'start-quiz') await chooseQuizToStart(id);
       else if (action === 'exam-prev') {

@@ -578,6 +578,9 @@ class EvaluationApiTests(TestCase):
         self.assertEqual(Quiz.objects.get(pk=created.data['id']).created_by, teacher)
         listed = self.client.get('/api/quizzes/')
         self.assertEqual([quiz['id'] for quiz in listed.data], [created.data['id']])
+        self.client.force_authenticate(self.student)
+        available = self.client.get('/api/quizzes/available/')
+        self.assertIn(created.data['id'], [quiz['id'] for quiz in available.data])
 
     def test_question_api_rejects_duplicate_in_same_category(self):
         self.client.force_authenticate(self.admin)
