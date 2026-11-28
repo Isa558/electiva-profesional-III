@@ -64,6 +64,8 @@
     pendingAnswers: new Set(),
     reportFilters: {},
     reportPage: 1,
+    availabilityRefreshId: null,
+    availabilityRefreshing: false,
     importDraft: null,
     importResult: null,
     modalSubmit: null,
@@ -305,6 +307,9 @@
     $('#app-shell').hidden = false;
     setIdentity();
     renderNavigation();
+    if (can('quizzes.take') && !app.availabilityRefreshId) {
+      app.availabilityRefreshId = window.setInterval(refreshStudentAvailable, 30000);
+    }
     if (can('settings.manage')) {
       api.get('settings/').then(settings => {
         app.settings = settings;
@@ -361,8 +366,8 @@
     return `<div class="page-heading-row"><div><h2>${escapeHtml(title)}</h2><p>${escapeHtml(description)}</p></div><div class="heading-actions">${actions}</div></div>`;
   }
 
-  function metric(label, value, note, icon) {
-    return `<article class="metric-card"><div class="metric-top"><span>${escapeHtml(label)}</span><span class="metric-icon">${icon}</span></div><strong>${escapeHtml(value)}</strong><small>${escapeHtml(note)}</small></article>`;
+  function metric(label, value, note, icon, valueAttribute = '') {
+    return `<article class="metric-card"><div class="metric-top"><span>${escapeHtml(label)}</span><span class="metric-icon">${icon}</span></div><strong ${valueAttribute}>${escapeHtml(value)}</strong><small>${escapeHtml(note)}</small></article>`;
   }
 
   function quickLink(label, page, icon) {
@@ -389,12 +394,13 @@
     const attempts = resultValue(attemptsResult);
     const available = resultValue(availableResult);
     app.dashboardQuizzes = available;
+    app.availableQuizzes = available;
     const completed = attempts.filter(item => item.status === 'COMPLETED');
     const grades = completed.map(item => Number(item.grade)).filter(Number.isFinite);
     const average = grades.length ? formatGrade(grades.reduce((sum, grade) => sum + grade, 0) / grades.length) : '—';
     const metrics = student
       ? [
-        metric('Disponibles', available.length, 'Evaluaciones habilitadas', '▣'),
+        metric('Publicados', available.length, 'Visibles para estudiantes', '▣', 'data-available-dashboard-count'),
         metric('Intentos realizados', completed.length, 'Tu historial personal', '✓'),
         metric('Promedio general', average, 'Sobre tus calificaciones', '↗'),
         metric('Aprobados', completed.filter(item => Number(item.grade) >= Number(item.passing_grade || 3)).length, 'Según la nota mínima del cuestionario', '★'),
@@ -432,7 +438,7 @@
           ${recent.length ? recent.map(item => `<div class="activity-row"><span class="activity-badge">${item.status === 'COMPLETED' ? '✓' : '◷'}</span><span class="activity-copy"><b>${escapeHtml(item.quiz_title)}</b><small>${escapeHtml(item.student_username || app.user.username)} · ${escapeHtml(formatDate(item.submitted_at || item.started_at))}</small></span>${item.grade === null ? '<span class="status-pill pill-amber">En curso</span>' : `<span class="grade-pill ${Number(item.grade) >= Number(item.passing_grade || 3) ? 'pill-green' : 'pill-red'}">${escapeHtml(formatGrade(item.grade))} / ${escapeHtml(formatGrade(item.max_grade))}</span>`}</div>`).join('') : '<div class="empty-state">Aún no hay intentos registrados.</div>'}
         </section>
       </div>
-      ${student ? `<section class="panel"><div class="panel-title"><div><h3>Cuestionarios disponibles</h3><p>Evaluaciones habilitadas para tu cuenta.</p></div><button class="text-link" data-action="navigate" data-page="available">Ver cuestionarios →</button></div>${available.length ? `<div class="quiz-card-grid">${available.slice(0, 2).map(quizCard).join('')}</div>` : '<div class="empty-state">No hay cuestionarios disponibles en este momento.</div>'}</section>` : ''}
+      ${student ? `<section class="panel" data-dashboard-available><div class="panel-title"><div><h3>Cuestionarios disponibles</h3><p>Se actualizan automáticamente mientras estás conectado.</p></div><button class="text-link" data-action="navigate" data-page="available">Ver cuestionarios →</button></div><div class="quiz-card-grid" data-dashboard-quizzes>${available.length ? available.slice(0, 2).map(quizCard).join('') : '<div class="empty-state">No hay cuestionarios publicados por ahora.</div>'}</div></section>` : ''}
     `;
     if (student) resumePendingAttempt();
   }
@@ -630,13 +636,56 @@
   async function renderAvailable() {
     const quizzes = await api.get('quizzes/available/');
     app.availableQuizzes = quizzes;
-    const search = `<div class="toolbar"><input class="search-field" type="search" data-quiz-search placeholder="Buscar evaluaciones"><span class="count-note">${quizzes.length} cuestionario${quizzes.length === 1 ? '' : 's'} publicado${quizzes.length === 1 ? '' : 's'}</span><button class="btn btn-secondary" type="button" data-action="refresh-available">Actualizar lista</button></div>`;
+    app.dashboardQuizzes = quizzes;
+    const search = `<div class="toolbar"><input class="search-field" type="search" data-quiz-search placeholder="Buscar evaluaciones"><span class="count-note" data-available-count>${quizzes.length} cuestionario${quizzes.length === 1 ? '' : 's'} publicado${quizzes.length === 1 ? '' : 's'}</span><span class="count-note" data-available-sync>Actualización automática cada 30 segundos</span><button class="btn btn-secondary" type="button" data-action="refresh-available">Actualizar ahora</button></div>`;
     $('#page-content').innerHTML = `${heading('Evaluaciones disponibles', 'Consulta las condiciones antes de comenzar un intento.')}
-      ${search}${quizzes.length ? `<div class="quiz-card-grid">${quizzes.map(quizCard).join('')}</div>` : '<div class="panel empty-state"><div class="empty-icon">▣</div>No hay cuestionarios habilitados para tu cuenta en este momento.</div>'}`;
-    $('[data-quiz-search]')?.addEventListener('input', event => {
-      const term = event.target.value.toLocaleLowerCase('es');
-      $$('.quiz-card', $('#page-content')).forEach(card => { card.hidden = !card.textContent.toLocaleLowerCase('es').includes(term); });
+      ${search}<div data-available-results>${availableResultsMarkup(quizzes)}</div>`;
+    applyAvailableSearch();
+  }
+
+  function availableResultsMarkup(quizzes) {
+    return quizzes.length
+      ? `<div class="quiz-card-grid">${quizzes.map(quizCard).join('')}</div>`
+      : '<div class="panel empty-state"><div class="empty-icon">▣</div>No hay cuestionarios publicados por ahora. La lista se actualizará automáticamente.</div>';
+  }
+
+  function applyAvailableSearch() {
+    const term = $('[data-quiz-search]')?.value.toLocaleLowerCase('es') || '';
+    $$('.quiz-card', $('#page-content')).forEach(card => {
+      card.hidden = !card.textContent.toLocaleLowerCase('es').includes(term);
     });
+  }
+
+  async function refreshStudentAvailable() {
+    if (!can('quizzes.take') || !['dashboard', 'available'].includes(app.page)
+      || document.visibilityState === 'hidden' || app.activeAttempt || app.availabilityRefreshing) return;
+    app.availabilityRefreshing = true;
+    try {
+      const quizzes = await api.get('quizzes/available/');
+      app.availableQuizzes = quizzes;
+      if (app.page === 'available') {
+        const results = $('[data-available-results]');
+        if (results) results.innerHTML = availableResultsMarkup(quizzes);
+        const count = $('[data-available-count]');
+        if (count) count.textContent = `${quizzes.length} cuestionario${quizzes.length === 1 ? '' : 's'} publicado${quizzes.length === 1 ? '' : 's'}`;
+        const sync = $('[data-available-sync]');
+        if (sync) sync.textContent = `Actualizado ${new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}`;
+        applyAvailableSearch();
+      } else {
+        const grid = $('[data-dashboard-quizzes]');
+        if (grid) grid.innerHTML = quizzes.length
+          ? quizzes.slice(0, 2).map(quizCard).join('')
+          : '<div class="empty-state">No hay cuestionarios publicados por ahora.</div>';
+        const count = $('[data-available-dashboard-count]');
+        if (count) count.textContent = quizzes.length;
+      }
+    } catch (error) {
+      console.error('No se pudo actualizar automáticamente la lista de cuestionarios.', error);
+      const sync = $('[data-available-sync]');
+      if (sync) sync.textContent = 'No se pudo actualizar; se volverá a intentar.';
+    } finally {
+      app.availabilityRefreshing = false;
+    }
   }
 
   async function renderResults(ownOnly) {
@@ -905,6 +954,10 @@
   function showQuizForm(quiz = null) {
     const selectedIds = new Set((quiz?.question_ids || []).map(Number));
     const quizQuestions = (app.questionsCache || []).filter(question => question.is_active || selectedIds.has(question.id));
+    const categories = [...new Map(quizQuestions.map(question => [
+      String(question.category),
+      { id: question.category, name: question.category_name },
+    ])).values()].sort((first, second) => first.name.localeCompare(second.name, 'es'));
     const body = `<form id="modal-form" data-form="quiz" data-id="${quiz?.id || ''}" class="form-grid">
       ${field('Nombre del cuestionario', 'title', quiz?.title || '', 'text', true, true)}
       <div class="field full"><label for="quiz-description">Descripción</label><textarea id="quiz-description" name="description">${escapeHtml(quiz?.description || '')}</textarea></div>
@@ -916,11 +969,45 @@
       ${field('Intentos permitidos', 'attempts_allowed', quiz?.attempts_allowed ?? 1, 'number', true, false, 'min="1" step="1')}
       <div class="field"><label>Nota máxima</label><input value="5" readonly><span class="field-hint">La escala del simulador es fija: de 0 a 5.</span></div>
       ${field('Nota mínima para aprobar', 'passing_grade', quiz?.passing_grade ?? 3, 'number', true, false, 'min="0" max="5" step="any"')}
-      <div class="field full"><label for="quiz-questions">Preguntas * <span class="field-hint">Mantén presionada Ctrl (Windows) o ⌘ (Mac) para seleccionar varias.</span></label>
-        <select id="quiz-questions" name="question_ids" multiple required size="6">${quizQuestions.map(question => `<option value="${question.id}" ${selectedIds.has(question.id) ? 'selected' : ''}>${escapeHtml(question.category_name)}${question.is_active ? '' : ' (inactiva)'} · ${escapeHtml(question.stem.slice(0, 110))}</option>`).join('')}</select></div>
-      <div class="field full"><label><input type="checkbox" name="is_active" ${quiz ? (quiz.is_active ? 'checked' : '') : 'checked'}> Cuestionario habilitado</label><span class="field-hint">Solo se mostrará dentro de sus fechas, si tiene preguntas activas.</span></div>
+      <section class="field full quiz-question-picker">
+        <div class="quiz-picker-heading"><div><label for="quiz-category-filter">Preguntas del cuestionario</label><p>Elige una categoría para encontrar preguntas y marca las que quieras incluir.</p></div><span class="quiz-selected-count" data-quiz-selected-count>${selectedIds.size} seleccionada${selectedIds.size === 1 ? '' : 's'}</span></div>
+        <div class="quiz-picker-toolbar">
+          <select id="quiz-category-filter" class="select-field" data-quiz-category-filter aria-label="Filtrar preguntas por categoría"><option value="">Todas las categorías</option>${categories.map(category => `<option value="${category.id}">${escapeHtml(category.name)}</option>`).join('')}</select>
+          <input class="search-field" type="search" data-quiz-question-search placeholder="Buscar una pregunta..." aria-label="Buscar pregunta">
+          <button class="btn btn-secondary" type="button" data-action="quiz-select-visible">Seleccionar visibles</button>
+        </div>
+        <div class="quiz-question-list" data-quiz-question-list>
+          ${quizQuestions.length ? quizQuestions.map(question => `<label class="quiz-question-option" data-quiz-question-card data-category="${question.category}" data-search="${escapeHtml(`${question.category_name} ${question.competency} ${question.stem}`.toLocaleLowerCase('es'))}">
+            <input type="checkbox" name="question_ids" value="${question.id}" ${selectedIds.has(question.id) ? 'checked' : ''} ${!question.is_active && !selectedIds.has(question.id) ? 'disabled' : ''}>
+            <span class="quiz-question-copy"><span class="quiz-question-meta"><b>${escapeHtml(question.category_name)}</b><span>${escapeHtml(question.competency || 'Sin competencia')}</span>${!question.is_active ? '<em>Inactiva</em>' : ''}</span><span class="quiz-question-stem">${escapeHtml(question.stem)}</span></span>
+          </label>`).join('') : '<div class="quiz-question-empty">Aún no hay preguntas activas en el banco. Crea preguntas antes de publicar el cuestionario.</div>'}
+        </div>
+        <span class="field-hint">Puedes combinar preguntas de distintas categorías. Se conservará tu selección al cambiar el filtro.</span>
+      </section>
+      <div class="field full quiz-publish-field"><label><input type="checkbox" name="is_active" ${quiz ? (quiz.is_active ? 'checked' : '') : 'checked'}> Publicar cuestionario para estudiantes</label><span class="field-hint">Los cuestionarios publicados aparecen automáticamente; las fechas e intentos determinan cuándo se pueden iniciar.</span></div>
       <div class="field full" data-form-error hidden></div></form>`;
     modal(quiz ? 'Editar cuestionario' : 'Crear cuestionario', 'Define fechas, duración, preguntas e intentos permitidos.', body, { wide: true });
+    updateQuizQuestionPicker();
+  }
+
+  function updateQuizQuestionPicker() {
+    const categoryId = $('[data-quiz-category-filter]')?.value || '';
+    const search = $('[data-quiz-question-search]')?.value.toLocaleLowerCase('es') || '';
+    let visibleCount = 0;
+    $$('[data-quiz-question-card]').forEach(card => {
+      const visible = (!categoryId || card.dataset.category === categoryId)
+        && (!search || card.dataset.search.includes(search));
+      card.hidden = !visible;
+      if (visible && !card.querySelector('input').disabled) visibleCount += 1;
+    });
+    const selected = $$('[name="question_ids"]:checked').length;
+    const count = $('[data-quiz-selected-count]');
+    if (count) count.textContent = `${selected} seleccionada${selected === 1 ? '' : 's'}`;
+    const selectButton = $('[data-action="quiz-select-visible"]');
+    if (selectButton) {
+      selectButton.disabled = visibleCount === 0;
+      selectButton.textContent = visibleCount ? `Seleccionar ${visibleCount} visibles` : 'Sin preguntas visibles';
+    }
   }
 
   function showProfileForm() {
@@ -1008,6 +1095,11 @@
         };
         await (id ? api.put(`questions/${id}/`, payload) : api.post('questions/', payload));
       } else if (formType === 'quiz') {
+        const selectedQuestionIds = $$('[name="question_ids"]:checked', form).map(input => Number(input.value));
+        if (!selectedQuestionIds.length) throw new Error('Selecciona al menos una pregunta para el cuestionario.');
+        if (new Date(values.closes_at) <= new Date(values.opens_at)) {
+          throw new Error('La fecha de cierre debe ser posterior a la fecha de apertura.');
+        }
         const payload = {
           title: values.title.trim(),
           description: values.description.trim(),
@@ -1019,7 +1111,7 @@
           passing_grade: values.passing_grade,
           academic_period: values.academic_period.trim(),
           course_group: values.course_group.trim(),
-          question_ids: [...form.elements.question_ids.selectedOptions].map(option => Number(option.value)),
+          question_ids: selectedQuestionIds,
           is_active: form.elements.is_active.checked,
         };
         await (id ? api.patch(`quizzes/${id}/`, payload) : api.post('quizzes/', payload));
@@ -1418,6 +1510,8 @@
       console.error('No fue posible invalidar el token de renovación en el servidor.', error);
     } finally {
       clearInterval(app.timerId);
+      clearInterval(app.availabilityRefreshId);
+      app.availabilityRefreshId = null;
       localStorage.removeItem(ACCESS_KEY);
       localStorage.removeItem(REFRESH_KEY);
       localStorage.removeItem('saber-tyt-active-attempt');
@@ -1462,6 +1556,10 @@
         const question = lookup(app.questionsCache, id);
         await toggleActive('questions', id, question.is_active, 'la pregunta');
       } else if (action === 'quiz-new') showQuizForm();
+      else if (action === 'quiz-select-visible') {
+        $$('[data-quiz-question-card]:not([hidden]) input[name="question_ids"]:not(:disabled)', $('#modal-form')).forEach(input => { input.checked = true; });
+        updateQuizQuestionPicker();
+      }
       else if (action === 'quiz-edit') openEdit('quizzes', id);
       else if (action === 'quiz-toggle') {
         const quiz = lookup(app.quizzesCache, id);
@@ -1510,9 +1608,16 @@
   document.addEventListener('click', handleClick);
   document.addEventListener('input', event => {
     if (event.target.matches('[data-table-search]')) filterTable(event.target);
+    if (event.target.matches('[data-quiz-question-search]')) updateQuizQuestionPicker();
+    if (event.target.matches('[data-quiz-search]')) applyAvailableSearch();
   });
   document.addEventListener('change', event => {
     if (event.target.matches('[data-status-filter]')) filterTable($('[data-table-search]') || { value: '' });
+    if (event.target.matches('[data-quiz-category-filter]')) updateQuizQuestionPicker();
+    if (event.target.matches('[name="question_ids"]')) updateQuizQuestionPicker();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshStudentAvailable();
   });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !$('#modal-root').hidden) closeModal();
