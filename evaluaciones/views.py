@@ -337,11 +337,9 @@ class QuizAvailableView(APIView):
 
     @extend_schema(responses={200: AvailableQuizSerializer(many=True)})
     def get(self, request):
-        now = timezone.now()
-        quizzes = Quiz.objects.filter(is_active=True, opens_at__lte=now, closes_at__gte=now).annotate(
+        quizzes = Quiz.objects.filter(is_active=True).annotate(
             available_questions=Count('questions', filter=Q(questions__is_active=True), distinct=True),
         ).filter(available_questions__gt=0).prefetch_related('questions')
-        quizzes = [quiz for quiz in quizzes if Attempt.objects.filter(quiz=quiz, user=request.user).count() < quiz.attempts_allowed]
         return Response(AvailableQuizSerializer(quizzes, many=True, context={'request': request}).data)
 
 

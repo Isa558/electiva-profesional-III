@@ -210,6 +210,11 @@
     return `<span class="grade-pill ${passed ? 'pill-green' : 'pill-red'}">${passed ? 'Aprobado' : 'No aprobado'}</span>`;
   }
 
+  function formatGrade(value) {
+    if (value === null || value === undefined || value === '') return '—';
+    return Number(value).toLocaleString('es-CO', { maximumFractionDigits: 2 });
+  }
+
   function setDatabaseState(connected, message) {
     const dot = $('#db-dot');
     dot.className = `connection-dot ${connected ? 'connected' : 'disconnected'}`;
@@ -386,7 +391,7 @@
     app.dashboardQuizzes = available;
     const completed = attempts.filter(item => item.status === 'COMPLETED');
     const grades = completed.map(item => Number(item.grade)).filter(Number.isFinite);
-    const average = grades.length ? (grades.reduce((sum, grade) => sum + grade, 0) / grades.length).toFixed(2) : '—';
+    const average = grades.length ? formatGrade(grades.reduce((sum, grade) => sum + grade, 0) / grades.length) : '—';
     const metrics = student
       ? [
         metric('Disponibles', available.length, 'Evaluaciones habilitadas', '▣'),
@@ -424,7 +429,7 @@
           <div class="quick-grid">${shortcuts.length ? shortcuts.join('') : '<div class="empty-state">No hay módulos adicionales asignados a tu rol.</div>'}</div></section>
         <section class="panel"><div class="panel-title"><div><h3>Actividad reciente</h3><p>Últimos intentos registrados.</p></div>
           ${canAny(['results.view_all', 'results.view_assigned']) ? '<button class="text-link" data-action="navigate" data-page="results">Ver todo →</button>' : ''}</div>
-          ${recent.length ? recent.map(item => `<div class="activity-row"><span class="activity-badge">${item.status === 'COMPLETED' ? '✓' : '◷'}</span><span class="activity-copy"><b>${escapeHtml(item.quiz_title)}</b><small>${escapeHtml(item.student_username || app.user.username)} · ${escapeHtml(formatDate(item.submitted_at || item.started_at))}</small></span>${item.grade === null ? '<span class="status-pill pill-amber">En curso</span>' : `<span class="grade-pill ${Number(item.grade) >= Number(item.passing_grade || 3) ? 'pill-green' : 'pill-red'}">${escapeHtml(item.grade)} / ${escapeHtml(item.max_grade)}</span>`}</div>`).join('') : '<div class="empty-state">Aún no hay intentos registrados.</div>'}
+          ${recent.length ? recent.map(item => `<div class="activity-row"><span class="activity-badge">${item.status === 'COMPLETED' ? '✓' : '◷'}</span><span class="activity-copy"><b>${escapeHtml(item.quiz_title)}</b><small>${escapeHtml(item.student_username || app.user.username)} · ${escapeHtml(formatDate(item.submitted_at || item.started_at))}</small></span>${item.grade === null ? '<span class="status-pill pill-amber">En curso</span>' : `<span class="grade-pill ${Number(item.grade) >= Number(item.passing_grade || 3) ? 'pill-green' : 'pill-red'}">${escapeHtml(formatGrade(item.grade))} / ${escapeHtml(formatGrade(item.max_grade))}</span>`}</div>`).join('') : '<div class="empty-state">Aún no hay intentos registrados.</div>'}
         </section>
       </div>
       ${student ? `<section class="panel"><div class="panel-title"><div><h3>Cuestionarios disponibles</h3><p>Evaluaciones habilitadas para tu cuenta.</p></div><button class="text-link" data-action="navigate" data-page="available">Ver cuestionarios →</button></div>${available.length ? `<div class="quiz-card-grid">${available.slice(0, 2).map(quizCard).join('')}</div>` : '<div class="empty-state">No hay cuestionarios disponibles en este momento.</div>'}</section>` : ''}
@@ -433,11 +438,23 @@
   }
 
   function quizCard(quiz) {
-    return `<article class="quiz-card"><div class="quiz-card-top"><h3>${escapeHtml(quiz.title)}</h3><span class="status-pill pill-green">Disponible</span></div>
+    const attemptsRemaining = Number(quiz.attempts_remaining);
+    const now = Date.now();
+    const opensAt = new Date(quiz.opens_at).getTime();
+    const closesAt = new Date(quiz.closes_at).getTime();
+    const canStart = quiz.can_start === true && attemptsRemaining > 0 && now >= opensAt && now <= closesAt;
+    const availability = attemptsRemaining < 1
+      ? 'Intentos agotados'
+      : now < opensAt
+        ? 'Programado'
+        : now > closesAt
+          ? 'Cerrado'
+          : 'Disponible';
+    return `<article class="quiz-card"><div class="quiz-card-top"><h3>${escapeHtml(quiz.title)}</h3><span class="status-pill ${canStart ? 'pill-green' : 'pill-amber'}">${availability}</span></div>
       <p>${escapeHtml(quiz.description || 'Evaluación de competencias Saber TyT.')}</p>
-      <div class="quiz-facts"><span>▤ ${escapeHtml(quiz.question_count)} preguntas</span><span>◷ ${escapeHtml(quiz.duration_minutes)} min</span><span>★ Nota máxima ${escapeHtml(quiz.max_grade)}</span><span>↻ ${escapeHtml(quiz.attempts_remaining)} intentos</span></div>
+      <div class="quiz-facts"><span>▤ ${escapeHtml(quiz.question_count)} preguntas</span><span>◷ ${escapeHtml(quiz.duration_minutes)} min</span><span>★ Nota máxima ${escapeHtml(formatGrade(quiz.max_grade))}</span><span>↻ ${escapeHtml(quiz.attempts_remaining)} intentos</span></div>
       ${quiz.created_by_name ? `<p class="quiz-teacher">Docente: ${escapeHtml(quiz.created_by_name)}</p>` : ''}
-      <button class="btn btn-primary" type="button" data-action="start-quiz" data-id="${quiz.id}">Ver instrucciones y comenzar →</button></article>`;
+      <button class="btn btn-primary" type="button" data-action="start-quiz" data-id="${quiz.id}" ${canStart ? '' : 'disabled'}>${canStart ? 'Ver instrucciones y comenzar →' : availability}</button></article>`;
   }
 
   function emptyTable(columns, message) {
@@ -613,7 +630,7 @@
   async function renderAvailable() {
     const quizzes = await api.get('quizzes/available/');
     app.availableQuizzes = quizzes;
-    const search = `<div class="toolbar"><input class="search-field" type="search" data-quiz-search placeholder="Buscar evaluaciones"><span class="count-note">${quizzes.length} disponible${quizzes.length === 1 ? '' : 's'}</span><button class="btn btn-secondary" type="button" data-action="refresh-available">Actualizar lista</button></div>`;
+    const search = `<div class="toolbar"><input class="search-field" type="search" data-quiz-search placeholder="Buscar evaluaciones"><span class="count-note">${quizzes.length} cuestionario${quizzes.length === 1 ? '' : 's'} publicado${quizzes.length === 1 ? '' : 's'}</span><button class="btn btn-secondary" type="button" data-action="refresh-available">Actualizar lista</button></div>`;
     $('#page-content').innerHTML = `${heading('Evaluaciones disponibles', 'Consulta las condiciones antes de comenzar un intento.')}
       ${search}${quizzes.length ? `<div class="quiz-card-grid">${quizzes.map(quizCard).join('')}</div>` : '<div class="panel empty-state"><div class="empty-icon">▣</div>No hay cuestionarios habilitados para tu cuenta en este momento.</div>'}`;
     $('[data-quiz-search]')?.addEventListener('input', event => {
@@ -642,21 +659,21 @@
           ? `<tr data-search="${escapeHtml(`${item.quiz_title} ${item.status} ${fullName()} ${item.student_code}`.toLocaleLowerCase('es'))}" data-status="${item.status}" data-quiz="${item.quiz}">
             <td><strong>${escapeHtml(fullName())}</strong><small>${escapeHtml(item.student_code || '')}</small></td>
             <td>${escapeHtml(item.quiz_title)}</td><td>${escapeHtml(item.attempt_number)}</td>
-            <td>${item.grade === null ? '—' : `${escapeHtml(item.grade)} / ${escapeHtml(item.max_grade)}`}</td>
-            <td><strong>${item.grade === null ? '—' : `${escapeHtml(item.grade)} / ${escapeHtml(item.max_grade)}`}</strong></td>
+            <td>${item.grade === null ? '—' : `${escapeHtml(formatGrade(item.grade))} / ${escapeHtml(formatGrade(item.max_grade))}`}</td>
+            <td><strong>${item.grade === null ? '—' : `${escapeHtml(formatGrade(item.grade))} / ${escapeHtml(formatGrade(item.max_grade))}`}</strong></td>
             <td>${gradePill(item.grade, item.max_grade, item.passing_grade)}</td><td>${escapeHtml(item.elapsed_minutes ?? '—')} min</td>
             <td>${escapeHtml(formatDate(item.submitted_at || item.started_at, { dateStyle: 'short', timeStyle: 'short' }))}</td>
             <td><button class="text-link" data-action="attempt-detail" data-id="${item.id}">Ver detalle</button></td></tr>`
           : `<tr data-search="${escapeHtml(`${item.quiz_title} ${item.status}`.toLocaleLowerCase('es'))}" data-status="${item.status}" data-quiz="${item.quiz}">
-            <td><strong>${escapeHtml(item.quiz_title)}</strong><small>Intento ${escapeHtml(item.attempt_number)} · Nota máxima ${escapeHtml(item.max_grade)}</small></td>
+            <td><strong>${escapeHtml(item.quiz_title)}</strong><small>Intento ${escapeHtml(item.attempt_number)} · Nota máxima ${escapeHtml(formatGrade(item.max_grade))}</small></td>
             <td>${escapeHtml(formatDate(item.submitted_at || item.started_at))}</td>
-            <td><strong>${item.grade === null ? 'En curso' : `${escapeHtml(item.grade)} / ${escapeHtml(item.max_grade)}`}</strong></td>
+            <td><strong>${item.grade === null ? 'En curso' : `${escapeHtml(formatGrade(item.grade))} / ${escapeHtml(formatGrade(item.max_grade))}`}</strong></td>
             <td>${gradePill(item.grade, item.max_grade, item.passing_grade)}</td>
             <td><button class="text-link" data-action="attempt-detail" data-id="${item.id}">Ver detalle</button></td></tr>`
         : `<tr data-search="${escapeHtml(`${item.student_name} ${item.student_username} ${item.quiz_title} ${item.status}`.toLocaleLowerCase('es'))}" data-status="${item.status}">
           <td><strong>${escapeHtml(item.student_name || item.student_username)}</strong><small>${escapeHtml(item.student_code || '')}</small></td><td>${escapeHtml(item.quiz_title)}</td>
           <td>${escapeHtml(formatDate(item.started_at))}</td><td>${escapeHtml(formatDate(item.submitted_at))}</td>
-          <td>${item.grade === null ? '—' : `<strong>${escapeHtml(item.grade)} / ${escapeHtml(item.max_grade)}</strong>`}</td>
+          <td>${item.grade === null ? '—' : `<strong>${escapeHtml(formatGrade(item.grade))} / ${escapeHtml(formatGrade(item.max_grade))}</strong>`}</td>
           <td>${item.status === 'COMPLETED' ? gradePill(item.grade, item.max_grade, item.passing_grade) : '<span class="status-pill pill-amber">En curso</span>'}</td>
           <td><button class="icon-action" data-action="attempt-detail" data-id="${item.id}" title="Ver detalle">↗</button></td></tr>`;
     });
@@ -706,9 +723,9 @@
     $('#page-content').innerHTML = `${heading(title, intro)}
       <div class="metric-grid">${metric('Estudiantes evaluados', summary.students_evaluated || 0, 'Personas distintas', '♙')}
       ${metric('Intentos finalizados', summary.completed_attempts || 0, 'Se excluyen en curso del promedio', '✓')}
-      ${metric('Promedio', summary.average_grade == null ? '—' : Number(summary.average_grade).toFixed(2), 'Calificaciones finalizadas', '↗')}
+      ${metric('Promedio', formatGrade(summary.average_grade), 'Calificaciones finalizadas', '↗')}
       ${metric('Aprobados / no aprobados', `${summary.passed || 0} / ${summary.failed || 0}`, 'Según umbral del cuestionario', '★')}
-      ${metric('Mínima / máxima', `${summary.minimum_grade ?? '—'} / ${summary.maximum_grade ?? '—'}`, 'Sobre la escala configurada', '⇵')}</div>
+      ${metric('Mínima / máxima', `${formatGrade(summary.minimum_grade)} / ${formatGrade(summary.maximum_grade)}`, 'Sobre la escala configurada', '⇵')}</div>
       ${exportButtons}${tablePanel}${ownOnly ? '' : reportTables}`;
     bindTableFilters();
     $$('[data-report-filter]', $('#page-content')).forEach(input => {
@@ -897,8 +914,8 @@
       ${field('Curso o grupo', 'course_group', quiz?.course_group || '', 'text', false, false, 'placeholder="Ej. Sexto A"')}
       ${field('Duración (minutos)', 'duration_minutes', quiz?.duration_minutes ?? 60, 'number', true, false, 'min="1" step="1')}
       ${field('Intentos permitidos', 'attempts_allowed', quiz?.attempts_allowed ?? 1, 'number', true, false, 'min="1" step="1')}
-      ${field('Nota máxima (escala de 0 a 5)', 'max_grade', quiz?.max_grade ?? 5, 'number', true, false, 'min="0.01" max="5" step="0.01')}
-      ${field('Nota mínima para aprobar', 'passing_grade', quiz?.passing_grade ?? 3, 'number', true, false, 'min="0" max="5" step="0.01')}
+      <div class="field"><label>Nota máxima</label><input value="5" readonly><span class="field-hint">La escala del simulador es fija: de 0 a 5.</span></div>
+      ${field('Nota mínima para aprobar', 'passing_grade', quiz?.passing_grade ?? 3, 'number', true, false, 'min="0" max="5" step="any"')}
       <div class="field full"><label for="quiz-questions">Preguntas * <span class="field-hint">Mantén presionada Ctrl (Windows) o ⌘ (Mac) para seleccionar varias.</span></label>
         <select id="quiz-questions" name="question_ids" multiple required size="6">${quizQuestions.map(question => `<option value="${question.id}" ${selectedIds.has(question.id) ? 'selected' : ''}>${escapeHtml(question.category_name)}${question.is_active ? '' : ' (inactiva)'} · ${escapeHtml(question.stem.slice(0, 110))}</option>`).join('')}</select></div>
       <div class="field full"><label><input type="checkbox" name="is_active" ${quiz ? (quiz.is_active ? 'checked' : '') : 'checked'}> Cuestionario habilitado</label><span class="field-hint">Solo se mostrará dentro de sus fechas, si tiene preguntas activas.</span></div>
@@ -998,7 +1015,7 @@
           closes_at: new Date(values.closes_at).toISOString(),
           duration_minutes: Number(values.duration_minutes),
           attempts_allowed: Number(values.attempts_allowed),
-          max_grade: values.max_grade,
+          max_grade: 5,
           passing_grade: values.passing_grade,
           academic_period: values.academic_period.trim(),
           course_group: values.course_group.trim(),
@@ -1086,7 +1103,7 @@
       toast('No se encontró el cuestionario.', 'error');
       return;
     }
-    const accepted = window.confirm(`INSTRUCCIONES\n\n${quiz.title}\n\n• ${quiz.question_count} preguntas\n• Duración: ${quiz.duration_minutes} minutos\n• Nota máxima: ${quiz.max_grade}\n• Intentos restantes: ${quiz.attempts_remaining}\n\nTu respuesta se guarda al seleccionarla. El tiempo inicia al comenzar. ¿Deseas iniciar ahora?`);
+    const accepted = window.confirm(`INSTRUCCIONES\n\n${quiz.title}\n\n• ${quiz.question_count} preguntas\n• Duración: ${quiz.duration_minutes} minutos\n• Nota máxima: ${formatGrade(quiz.max_grade)}\n• Intentos restantes: ${quiz.attempts_remaining}\n\nTu respuesta se guarda al seleccionarla. El tiempo inicia al comenzar. ¿Deseas iniciar ahora?`);
     if (!accepted) return;
     try {
       app.activeAttempt = await api.post(`quizzes/${quiz.id}/attempts/`, {});
@@ -1223,12 +1240,12 @@
     $('#page-content').innerHTML = `<div class="result-hero"><div class="result-check">${passed ? '✓' : '!'}</div>
       <h2>${passed ? '¡Evaluación aprobada!' : 'Evaluación finalizada'}</h2>
       <p>${escapeHtml(result.quiz_title)} · ${escapeHtml(formatDate(result.submitted_at))}</p>
-      <div class="result-grade">${escapeHtml(result.grade)} <small>/ ${escapeHtml(result.max_grade)}</small></div>
-      <p>${passed ? 'Cumpliste con la nota mínima establecida.' : `La nota mínima para aprobar era ${escapeHtml(result.passing_grade)}.`}</p></div>
+      <div class="result-grade">${escapeHtml(formatGrade(result.grade))} <small>/ ${escapeHtml(formatGrade(result.max_grade))}</small></div>
+      <p>${passed ? 'Cumpliste con la nota mínima establecida.' : `La nota mínima para aprobar era ${escapeHtml(formatGrade(result.passing_grade))}.`}</p></div>
       <section class="panel"><div class="panel-title"><div><h3>Resumen del intento</h3><p>Tu calificación fue calculada y registrada por el servidor.</p></div></div>
         <div class="profile-detail"><span>Cuestionario</span><span>${escapeHtml(result.quiz_title)}</span></div>
-        <div class="profile-detail"><span>Calificación final</span><span>${escapeHtml(result.grade)} / ${escapeHtml(result.max_grade)}</span></div>
-        <div class="profile-detail"><span>Nota mínima</span><span>${escapeHtml(result.passing_grade)}</span></div>
+        <div class="profile-detail"><span>Calificación final</span><span>${escapeHtml(formatGrade(result.grade))} / ${escapeHtml(formatGrade(result.max_grade))}</span></div>
+        <div class="profile-detail"><span>Nota mínima</span><span>${escapeHtml(formatGrade(result.passing_grade))}</span></div>
         <div class="profile-detail"><span>Inicio</span><span>${escapeHtml(formatDate(result.started_at))}</span></div>
         <div class="profile-detail"><span>Finalización</span><span>${escapeHtml(formatDate(result.submitted_at))}</span></div>
         <div class="heading-actions" style="margin-top:16px"><button class="btn btn-primary" data-action="attempt-detail" data-id="${result.id}">Revisar mis respuestas y errores</button><button class="btn btn-secondary" data-action="navigate" data-page="my-results">Ver mis calificaciones</button><button class="btn btn-secondary" data-action="navigate" data-page="available">Volver a cuestionarios</button></div></section>`;
@@ -1255,7 +1272,7 @@
         <div class="profile-detail"><span>Inicio</span><span>${escapeHtml(formatDate(attempt.started_at))}</span></div>
         <div class="profile-detail"><span>Finalización</span><span>${escapeHtml(formatDate(attempt.submitted_at))}</span></div>
         <div class="profile-detail"><span>Duración</span><span>${escapeHtml(attempt.elapsed_minutes)} min</span></div>
-        <div class="profile-detail"><span>Nota</span><span>${attempt.grade === null ? 'Pendiente' : `${escapeHtml(attempt.grade)} / ${escapeHtml(attempt.max_grade)}`}</span></div>
+        <div class="profile-detail"><span>Nota</span><span>${attempt.grade === null ? 'Pendiente' : `${escapeHtml(formatGrade(attempt.grade))} / ${escapeHtml(formatGrade(attempt.max_grade))}`}</span></div>
         ${attempt.answer_review ? answerReview : '<div class="callout">La calificación es calculada por Django al finalizar.</div>'}`;
       modal('Detalle del intento', 'Revisa las respuestas marcadas y las correcciones del intento.', body, { footer: false, wide: true });
     } catch (error) { toast(error.message, 'error'); }

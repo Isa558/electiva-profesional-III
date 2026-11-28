@@ -464,6 +464,38 @@ class EvaluationApiTests(TestCase):
         Attempt.objects.create(user=self.student, quiz=self.quiz)
         response = self.client.post(f'/api/quizzes/{self.quiz.pk}/attempts/', {}, format='json')
         self.assertEqual(response.status_code, 400)
+        available = self.client.get('/api/quizzes/available/')
+        self.assertEqual(len(available.data), 1)
+        self.assertEqual(available.data[0]['attempts_remaining'], 0)
+        self.assertFalse(available.data[0]['can_start'])
+
+    def test_student_sees_published_quizzes_before_opening_and_after_closing(self):
+        future_quiz = Quiz.objects.create(
+            title='Evaluación programada',
+            opens_at=timezone.now() + timedelta(days=1),
+            closes_at=timezone.now() + timedelta(days=2),
+            duration_minutes=30,
+            is_active=True,
+        )
+        future_quiz.questions.add(self.question)
+        closed_quiz = Quiz.objects.create(
+            title='Evaluación cerrada',
+            opens_at=timezone.now() - timedelta(days=2),
+            closes_at=timezone.now() - timedelta(days=1),
+            duration_minutes=30,
+            is_active=True,
+        )
+        closed_quiz.questions.add(self.question)
+
+        self.client.force_authenticate(self.student)
+        response = self.client.get('/api/quizzes/available/')
+
+        self.assertEqual(response.status_code, 200)
+        quizzes = {quiz['title']: quiz for quiz in response.data}
+        self.assertIn('Evaluación programada', quizzes)
+        self.assertFalse(quizzes['Evaluación programada']['can_start'])
+        self.assertIn('Evaluación cerrada', quizzes)
+        self.assertFalse(quizzes['Evaluación cerrada']['can_start'])
 
     def test_student_cannot_save_answers_after_attempt_deadline(self):
         attempt = Attempt.objects.create(user=self.student, quiz=self.quiz)
@@ -590,6 +622,23 @@ class EvaluationApiTests(TestCase):
         self.client.force_authenticate(self.student)
         available = self.client.get('/api/quizzes/available/')
         self.assertIn(created.data['id'], [quiz['id'] for quiz in available.data])
+
+    def test_quiz_maximum_grade_is_fixed_to_five(self):
+        self.client.force_authenticate(self.admin)
+        response = self.client.post('/api/quizzes/', {
+            'title': 'Nota fuera de escala',
+            'question_ids': [self.question.pk],
+            'opens_at': (timezone.now() - timedelta(minutes=5)).isoformat(),
+            'closes_at': (timezone.now() + timedelta(hours=1)).isoformat(),
+            'duration_minutes': 25,
+            'attempts_allowed': 1,
+            'max_grade': '4.50',
+            'passing_grade': '3.00',
+            'is_active': True,
+        }, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('max_grade', response.data)
 
     def test_question_api_rejects_duplicate_in_same_category(self):
         self.client.force_authenticate(self.admin)

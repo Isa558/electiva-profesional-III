@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.utils import timezone
@@ -221,6 +223,8 @@ class QuizSerializer(serializers.ModelSerializer):
         closes_at = attrs.get('closes_at', getattr(self.instance, 'closes_at', None))
         max_grade = attrs.get('max_grade', getattr(self.instance, 'max_grade', None))
         passing_grade = attrs.get('passing_grade', getattr(self.instance, 'passing_grade', None))
+        if max_grade is not None and max_grade != Decimal('5.00'):
+            raise serializers.ValidationError({'max_grade': 'La nota máxima del simulador debe ser 5.00.'})
         if opens_at and closes_at and closes_at <= opens_at:
             raise serializers.ValidationError({'closes_at': 'La fecha de cierre debe ser posterior a la apertura.'})
         if max_grade is not None and passing_grade is not None and passing_grade > max_grade:
@@ -259,16 +263,25 @@ class AvailableQuizSerializer(serializers.ModelSerializer):
     question_count = serializers.SerializerMethodField()
     attempts_remaining = serializers.SerializerMethodField()
     created_by_name = serializers.SerializerMethodField()
+    can_start = serializers.SerializerMethodField()
 
     class Meta:
         model = Quiz
-        fields = ['id', 'title', 'description', 'created_by_name', 'opens_at', 'closes_at', 'duration_minutes', 'attempts_allowed', 'max_grade', 'passing_grade', 'academic_period', 'course_group', 'question_count', 'attempts_remaining']
+        fields = ['id', 'title', 'description', 'created_by_name', 'opens_at', 'closes_at', 'duration_minutes', 'attempts_allowed', 'max_grade', 'passing_grade', 'academic_period', 'course_group', 'question_count', 'attempts_remaining', 'can_start']
 
     @extend_schema_field(serializers.IntegerField())
     def get_attempts_remaining(self, quiz):
         user = self.context['request'].user
         used = Attempt.objects.filter(quiz=quiz, user=user).count()
         return max(0, quiz.attempts_allowed - used)
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_can_start(self, quiz):
+        return (
+            quiz.is_available()
+            and quiz.questions.filter(is_active=True).exists()
+            and self.get_attempts_remaining(quiz) > 0
+        )
 
     @extend_schema_field(serializers.IntegerField())
     def get_question_count(self, quiz):
