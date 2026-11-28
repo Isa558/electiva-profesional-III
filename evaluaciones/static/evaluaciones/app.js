@@ -1231,7 +1231,7 @@
         <div class="profile-detail"><span>Nota mínima</span><span>${escapeHtml(result.passing_grade)}</span></div>
         <div class="profile-detail"><span>Inicio</span><span>${escapeHtml(formatDate(result.started_at))}</span></div>
         <div class="profile-detail"><span>Finalización</span><span>${escapeHtml(formatDate(result.submitted_at))}</span></div>
-        <div class="heading-actions" style="margin-top:16px"><button class="btn btn-primary" data-action="navigate" data-page="my-results">Ver mis calificaciones</button><button class="btn btn-secondary" data-action="navigate" data-page="available">Volver a cuestionarios</button></div></section>`;
+        <div class="heading-actions" style="margin-top:16px"><button class="btn btn-primary" data-action="attempt-detail" data-id="${result.id}">Revisar mis respuestas y errores</button><button class="btn btn-secondary" data-action="navigate" data-page="my-results">Ver mis calificaciones</button><button class="btn btn-secondary" data-action="navigate" data-page="available">Volver a cuestionarios</button></div></section>`;
     try { await api.get('attempts/'); } catch (error) { console.error('No se pudo actualizar el historial tras finalizar.', error); }
   }
 
@@ -1257,7 +1257,7 @@
         <div class="profile-detail"><span>Duración</span><span>${escapeHtml(attempt.elapsed_minutes)} min</span></div>
         <div class="profile-detail"><span>Nota</span><span>${attempt.grade === null ? 'Pendiente' : `${escapeHtml(attempt.grade)} / ${escapeHtml(attempt.max_grade)}`}</span></div>
         ${attempt.answer_review ? answerReview : '<div class="callout">La calificación es calculada por Django al finalizar.</div>'}`;
-      modal('Detalle del intento', 'Información del intento seleccionado.', body, { footer: false });
+      modal('Detalle del intento', 'Revisa las respuestas marcadas y las correcciones del intento.', body, { footer: false, wide: true });
     } catch (error) { toast(error.message, 'error'); }
   }
 

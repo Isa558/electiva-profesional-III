@@ -167,6 +167,13 @@ class EvaluationApiTests(TestCase):
             export = self.client.get(f'/api/reportes/export/{report_type}/', {'student': 'sin-resultados'})
             self.assertEqual(export.status_code, 200)
             self.assertEqual(load_workbook(BytesIO(export.content), read_only=True).active.max_row, 4)
+        history = self.client.get('/api/reportes/export/history/', {'student': self.student.username})
+        history_workbook = load_workbook(BytesIO(history.content), read_only=True)
+        self.assertIn('Detalle de respuestas', history_workbook.sheetnames)
+        answer_sheet = history_workbook['Detalle de respuestas']
+        self.assertEqual(answer_sheet['E2'].value, 'A. 4')
+        self.assertEqual(answer_sheet['F2'].value, 'A. 4')
+        self.assertEqual(answer_sheet['G2'].value, 'Correcta')
 
     def test_report_export_requires_authentication_and_rejects_bad_type(self):
         self.assertEqual(self.client.get('/api/reportes/export/history/').status_code, 401)
@@ -402,8 +409,10 @@ class EvaluationApiTests(TestCase):
         self.assertEqual(submitted.data['status'], Attempt.Status.COMPLETED)
         self.assertEqual(submitted.data['questions'], [])
         student_detail = self.client.get(f"/api/attempts/{start.data['id']}/")
-        self.assertNotIn('answer_review', student_detail.data)
-        self.assertNotIn('is_correct', str(student_detail.data))
+        self.assertEqual(len(student_detail.data['answer_review']), 1)
+        self.assertEqual(student_detail.data['answer_review'][0]['selected_letter'], 'A')
+        self.assertEqual(student_detail.data['answer_review'][0]['correct_letter'], 'A')
+        self.assertTrue(student_detail.data['answer_review'][0]['is_correct'])
 
     def test_admin_can_review_selected_and_correct_answers_for_completed_attempt(self):
         attempt = Attempt.objects.create(

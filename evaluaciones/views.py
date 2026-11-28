@@ -757,6 +757,39 @@ class ReportExportView(APIView):
                     answers.get('answered', 0) - answers.get('correct', 0),
                     float(attempt.grade) if attempt.grade is not None else None, attempt.get_status_display(),
                 ])
+            answer_sheet = workbook.create_sheet('Detalle de respuestas')
+            answer_sheet.append([
+                'Estudiante', 'Cuestionario', 'Intento', 'Pregunta',
+                'Respuesta marcada', 'Respuesta correcta', 'Resultado', 'Retroalimentación',
+            ])
+            completed_attempts = [
+                attempt for attempt in attempts
+                if attempt.status == Attempt.Status.COMPLETED
+            ]
+            answer_rows = AttemptAnswer.objects.filter(
+                attempt__in=completed_attempts,
+            ).select_related('attempt', 'attempt__user', 'attempt__quiz', 'question', 'selected_option')
+            answers_by_attempt = {}
+            for answer in answer_rows:
+                answers_by_attempt.setdefault(answer.attempt_id, {})[answer.question_id] = answer
+            for attempt in completed_attempts:
+                student_name = attempt.user.get_full_name() or attempt.user.username
+                answers = answers_by_attempt.get(attempt.pk, {})
+                for question in attempt.quiz.questions.select_related('category').prefetch_related('options'):
+                    answer = answers.get(question.pk)
+                    selected = answer.selected_option if answer else None
+                    correct = next((option for option in question.options.all() if option.is_correct), None)
+                    is_correct = bool(selected and correct and selected.pk == correct.pk)
+                    answer_sheet.append([
+                        student_name,
+                        attempt.quiz.title,
+                        attempt.pk,
+                        question.stem,
+                        f'{selected.letter}. {selected.text}' if selected else 'Sin responder',
+                        f'{correct.letter}. {correct.text}' if correct else '',
+                        'Correcta' if is_correct else 'Incorrecta',
+                        question.feedback,
+                    ])
         else:
             sheet.append(['Año', 'Período', 'Curso/grupo', 'Estudiante', 'Identificación', 'Simulacro', 'Fecha', 'Calificación', 'Estado'])
             for attempt in attempts.order_by('-started_at', '-id'):
@@ -847,6 +880,7 @@ class AttemptDetailView(APIView):
                 attempt.status == Attempt.Status.COMPLETED and 'results.view_own' not in role.permissions
             ):
                 return Response({'detail': 'Tu rol no puede consultar resultados.'}, status=status.HTTP_403_FORBIDDEN)
+            can_review_answers = attempt.status == Attempt.Status.COMPLETED and 'results.view_own' in role.permissions
         return Response(AttemptDetailSerializer(attempt, context={
             'request': request,
             'include_answer_review': can_review_answers and attempt.status == Attempt.Status.COMPLETED,
