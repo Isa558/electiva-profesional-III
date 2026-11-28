@@ -515,3 +515,104 @@ label { display: block; margin: 18px 0 8px; color: #314641; font-size: 12px; fon
   .modal-footer { padding: 11px 15px 14px; }
   .page-content { min-width: 0; }
 }
+
+.student-results-panel { display: grid; gap: 18px; max-width: 1120px; }
+.student-results-banner { display: flex; align-items: flex-start; gap: 13px; padding: 17px 19px; border: 1px solid #d5eae2; border-radius: 12px; background: linear-gradient(115deg, #edf8f3, #f8fbf9); }
+.student-results-banner-icon { display: grid; flex: 0 0 34px; place-items: center; width: 34px; height: 34px; color: #16796d; border-radius: 10px; background: white; font-size: 17px; box-shadow: 0 3px 10px #18312e0c; }
+.student-results-banner p { margin: 1px 0 0; color: #526b63; font-size: 12px; line-height: 1.65; }
+.student-results-banner strong { color: #245c4e; }
+.student-results-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.student-results-toolbar h3 { margin: 0 0 4px; color: #203751; font: 800 17px Manrope, sans-serif; }
+.student-results-toolbar p { margin: 0; color: #8392a6; font-size: 11px; }
+.student-results-toolbar .search-field { width: min(100%, 290px); min-height: 41px; }
+.student-attempt-list { display: grid; gap: 12px; }
+.student-attempt-card { overflow: hidden; border: 1px solid #e3eaf1; border-radius: 13px; background: white; box-shadow: 0 5px 18px #203f5d07; transition: border-color .16s, box-shadow .16s, transform .16s; }
+.student-attempt-card:hover { transform: translateY(-1px); border-color: #cfe0da; box-shadow: 0 9px 24px #203f5d0d; }
+.student-attempt-main { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 17px 20px 14px; }
+.student-attempt-title { display: flex; align-items: center; min-width: 0; gap: 12px; }
+.student-attempt-icon { display: grid; flex: 0 0 40px; place-items: center; width: 40px; height: 40px; color: #16847e; border-radius: 12px; background: #e9f6f1; font-size: 19px; }
+.student-card-eyebrow { display: block; margin-bottom: 5px; color: #8293a8; font-size: 9px; font-weight: 800; letter-spacing: .9px; }
+.student-attempt-title h3 { overflow: hidden; margin: 0; color: #243b55; font: 750 14px/1.4 Manrope, sans-serif; text-overflow: ellipsis; }
+.student-attempt-status { flex: 0 0 auto; padding: 6px 10px; border-radius: 20px; font-size: 10px; font-weight: 700; }
+.student-attempt-status.is-completed { color: #21775f; background: #eaf7f0; }
+.student-attempt-status.is-progress { color: #9a6a1e; background: #fff5df; }
+.student-attempt-info { display: grid; grid-template-columns: minmax(110px, .7fr) minmax(190px, 1.4fr) minmax(125px, .8fr); gap: 14px; padding: 14px 20px; border-top: 1px solid #eef2f5; }
+.student-attempt-info > div { min-width: 0; }
+.student-attempt-info strong { display: block; overflow: hidden; color: #30465f; font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.student-attempt-info strong span { color: #8b99aa; font-size: 11px; font-weight: 500; }
+.student-attempt-info .student-attempt-grade { color: #16847e; font: 800 17px Manrope, sans-serif; }
+.student-attempt-grade span { font: 600 11px "DM Sans", sans-serif !important; }
+.student-attempt-progress { display: flex; gap: 4px; margin-top: 8px; }
+.student-attempt-progress i { width: 19px; height: 4px; border-radius: 4px; background: #e8edf2; }
+.student-attempt-progress i.is-filled { background: #35a18a; }
+.student-attempt-footer { display: flex; justify-content: flex-end; min-height: 56px; padding: 10px 20px; border-top: 1px solid #eef2f5; background: #fbfcfd; }
+.student-review-button { min-height: 36px; gap: 8px; padding: 8px 13px; font-size: 11px; }
+.student-review-locked { display: flex; align-items: center; gap: 9px; color: #8290a1; }
+.student-lock-icon { display: grid; flex: 0 0 28px; place-items: center; width: 28px; height: 28px; color: #78889b; border-radius: 8px; background: #edf1f5; font-size: 16px; }
+.student-review-locked strong, .student-review-locked small { display: block; }
+.student-review-locked strong { color: #5e7084; font-size: 10px; }
+.student-review-locked small { margin-top: 3px; color: #8b98a9; font-size: 9px; }
+.student-results-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 2px; color: #788ba2; font-size: 11px; }
+.student-results-pagination > div { display: flex; gap: 8px; }
+.student-results-empty { padding: 42px 18px; border: 1px dashed #dce5ed; border-radius: 12px; background: #fbfcfd; text-align: center; }
+.student-results-empty > span { display: inline-grid; place-items: center; width: 48px; height: 48px; margin-bottom: 12px; color: #16847e; border-radius: 15px; background: #e9f6f1; font-size: 22px; }
+.student-results-empty h3 { margin: 0 0 6px; color: #30465f; font: 750 14px Manrope, sans-serif; }
+.student-results-empty p { margin: 0; color: #8291a5; font-size: 11px; line-height: 1.5; }
+.student-review-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 15px 17px; margin-bottom: 17px; border: 1px solid #dcece5; border-radius: 12px; background: linear-gradient(110deg, #eff8f4, #fbfdfb); }
+.student-review-heading h3 { margin: 0; color: #243b55; font: 800 17px Manrope, sans-serif; }
+.student-review-heading .student-card-eyebrow { max-width: 460px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.student-review-grade { flex: 0 0 auto; text-align: right; }
+.student-review-grade > span { display: block; margin-bottom: 3px; color: #8293a8; font-size: 9px; }
+.student-review-grade strong { color: #16847e; font: 800 20px Manrope, sans-serif; }
+.student-review-grade small { color: #8293a8; font: 600 11px "DM Sans", sans-serif; }
+.answer-review { display: grid; gap: 12px; }
+.answer-review-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 2px 3px; }
+.answer-review-summary h3 { margin: 0; color: #30465f; font: 800 16px Manrope, sans-serif; }
+.answer-review-counts { display: flex; flex-wrap: wrap; gap: 7px; }
+.answer-review-counts span { padding: 6px 9px; border-radius: 20px; font-size: 10px; font-weight: 700; }
+.answer-count-correct { color: #21775f; background: #eaf7f0; }
+.answer-count-incorrect { color: #a64b46; background: #fff0ef; }
+.answer-review-card { padding: 15px; border: 1px solid #e4eaf0; border-left: 3px solid #aeb9c4; border-radius: 11px; background: white; }
+.answer-review-card.is-correct { border-left-color: #37a27c; }
+.answer-review-card.is-incorrect { border-left-color: #dd766c; }
+.answer-review-question { display: grid; grid-template-columns: 29px minmax(0, 1fr) auto; align-items: start; gap: 10px; }
+.answer-review-number { display: grid; place-items: center; width: 27px; height: 27px; color: #587087; border-radius: 8px; background: #eef2f6; font-size: 10px; font-weight: 800; }
+.answer-review-question .student-card-eyebrow { margin-bottom: 4px; }
+.answer-review-question h4 { margin: 0; color: #30465f; font: 700 12px/1.55 "DM Sans", sans-serif; white-space: pre-line; }
+.answer-review-result { padding: 5px 8px; border-radius: 16px; font-size: 9px; font-weight: 800; }
+.is-correct .answer-review-result { color: #21775f; background: #eaf7f0; }
+.is-incorrect .answer-review-result { color: #a64b46; background: #fff0ef; }
+.answer-review-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 13px 0 0 37px; }
+.answer-review-option { padding: 10px 11px; border: 1px solid #edf0f3; border-radius: 8px; background: #fafbfd; }
+.answer-review-option.option-selected { border-color: #f0d7d4; background: #fff8f7; }
+.answer-review-option.option-correct { border-color: #d3eadf; background: #f3faf6; }
+.answer-review-option-label { display: block; margin-bottom: 5px; color: #7d8da1; font-size: 9px; }
+.answer-review-option strong { display: block; color: #354c65; font-size: 11px; font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; }
+.answer-review-feedback { padding: 9px 11px; margin: 10px 0 0 37px; color: #60738a; border-radius: 7px; background: #f3f6f9; font-size: 10px; line-height: 1.55; }
+.answer-review-feedback strong { color: #3d566e; }
+@media (max-width: 640px) {
+  .student-results-panel { gap: 14px; }
+  .student-results-banner { padding: 14px; }
+  .student-results-banner p { font-size: 11px; }
+  .student-results-toolbar { align-items: stretch; flex-direction: column; gap: 11px; }
+  .student-results-toolbar .search-field { width: 100%; }
+  .student-attempt-main { align-items: flex-start; padding: 14px; }
+  .student-attempt-title { gap: 9px; }
+  .student-attempt-title h3 { font-size: 12px; }
+  .student-attempt-icon { width: 35px; height: 35px; flex-basis: 35px; }
+  .student-attempt-status { padding: 5px 8px; font-size: 9px; }
+  .student-attempt-info { grid-template-columns: 1fr 1fr; gap: 13px 8px; padding: 13px 14px; }
+  .student-attempt-info > div:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .student-attempt-footer { padding: 9px 14px; }
+  .student-review-locked small { max-width: 245px; line-height: 1.4; }
+  .student-review-heading { align-items: flex-start; padding: 13px; }
+  .student-review-heading h3 { font-size: 14px; }
+  .student-review-grade strong { font-size: 17px; }
+  .answer-review-summary { align-items: flex-start; flex-direction: column; }
+  .answer-review-options { grid-template-columns: 1fr; margin-left: 0; }
+  .answer-review-feedback { margin-left: 0; }
+  .answer-review-card { padding: 12px; }
+  .answer-review-question { grid-template-columns: 27px minmax(0, 1fr); gap: 8px; }
+  .answer-review-result { grid-column: 2; justify-self: start; }
+  .student-results-pagination { align-items: flex-start; flex-direction: column; }
+}

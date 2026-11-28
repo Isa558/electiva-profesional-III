@@ -737,26 +737,56 @@
     const items = report.results || [];
     const historyPage = app.page === 'history';
     if (ownOnly) {
-      const rows = items.map(item => `<tr data-search="${escapeHtml(`${item.quiz_title} ${item.status} intento ${item.attempt_number}`.toLocaleLowerCase('es'))}">
-        <td><strong>${escapeHtml(item.quiz_title)}</strong></td>
-        <td>Intento ${escapeHtml(item.attempt_number)} de ${escapeHtml(item.attempts_allowed)}</td>
-        <td>${escapeHtml(formatDate(item.submitted_at || item.started_at, { dateStyle: 'short', timeStyle: 'short' }))}</td>
-        <td><strong>${item.grade === null ? 'Pendiente' : `${escapeHtml(formatGrade(item.grade))} / ${escapeHtml(formatGrade(item.max_grade))}`}</strong></td>
-        <td>${item.answer_review_available
-          ? `<button class="btn btn-secondary" data-action="attempt-detail" data-id="${item.id}">Ver respuestas</button>`
-          : '<small>Al completar todos los intentos</small>'}</td>
-      </tr>`);
+      const cards = items.map(item => {
+        const searchText = `${item.quiz_title} ${item.status} intento ${item.attempt_number}`.toLocaleLowerCase('es');
+        const attemptNumber = escapeHtml(item.attempt_number);
+        const attemptsAllowed = escapeHtml(item.attempts_allowed);
+        const isCompleted = item.status === 'COMPLETED';
+        const reviewAction = item.answer_review_available
+          ? `<button class="btn btn-primary student-review-button" data-action="attempt-detail" data-id="${item.id}"><span aria-hidden="true">✓</span> Revisar respuestas</button>`
+          : `<div class="student-review-locked"><span class="student-lock-icon" aria-hidden="true">⌑</span><span><strong>Revisión bloqueada</strong><small>Completa todos los intentos permitidos para consultar tus respuestas.</small></span></div>`;
+        return `<article class="student-attempt-card" data-student-attempt data-search="${escapeHtml(searchText)}">
+          <div class="student-attempt-main">
+            <div class="student-attempt-title">
+              <span class="student-attempt-icon" aria-hidden="true">▣</span>
+              <div><span class="student-card-eyebrow">CUESTIONARIO</span><h3>${escapeHtml(item.quiz_title)}</h3></div>
+            </div>
+            <span class="student-attempt-status ${isCompleted ? 'is-completed' : 'is-progress'}">${isCompleted ? 'Finalizado' : 'En curso'}</span>
+          </div>
+          <div class="student-attempt-info">
+            <div><span class="student-card-eyebrow">INTENTO</span><strong>${attemptNumber} <span>de ${attemptsAllowed}</span></strong>
+              <div class="student-attempt-progress" role="img" aria-label="Intento ${attemptNumber} de ${attemptsAllowed}">
+                ${Array.from({ length: Math.min(Number(item.attempts_allowed) || 0, 10) }, (_, index) => `<i class="${index < Number(item.attempt_number) ? 'is-filled' : ''}"></i>`).join('')}
+              </div>
+            </div>
+            <div><span class="student-card-eyebrow">FECHA</span><strong>${escapeHtml(formatDate(item.submitted_at || item.started_at, { dateStyle: 'medium', timeStyle: 'short' }))}</strong></div>
+            <div><span class="student-card-eyebrow">CALIFICACIÓN</span><strong class="student-attempt-grade">${item.grade === null ? 'Pendiente' : `${escapeHtml(formatGrade(item.grade))}<span> / ${escapeHtml(formatGrade(item.max_grade))}</span>`}</strong></div>
+          </div>
+          <div class="student-attempt-footer">${reviewAction}</div>
+        </article>`;
+      });
       const title = historyPage ? 'Historial de calificaciones' : 'Mis calificaciones';
-      const intro = 'Consulta tu nota y cada intento. Podrás revisar las respuestas marcadas, las correctas y tus errores cuando finalices todos los intentos permitidos del cuestionario.';
+      const intro = 'Consulta tus resultados y el progreso de cada cuestionario.';
       $('#page-content').innerHTML = `${heading(title, intro)}
-        <section class="panel"><div class="panel-title"><div><h3>Mis intentos</h3><p>${report.count || 0} intento(s) registrados. Cada fila corresponde a un intento distinto.</p></div></div>
-          ${toolbar('Buscar cuestionario', '')}
-          ${table(['CUESTIONARIO', 'INTENTO', 'FECHA', 'NOTA', 'DETALLE'], rows, 'Todavía no tienes intentos registrados.')}
-          <div class="heading-actions"><button class="btn btn-secondary" data-action="report-page" data-page-number="${Math.max(1, (report.page || 1) - 1)}" ${report.page <= 1 ? 'disabled' : ''}>Anterior</button>
-          <span>Página ${report.page || 1} de ${report.pages || 1}</span>
-          <button class="btn btn-secondary" data-action="report-page" data-page-number="${Math.min(report.pages || 1, (report.page || 1) + 1)}" ${report.page >= report.pages ? 'disabled' : ''}>Siguiente</button></div>
+        <section class="student-results-panel">
+          <div class="student-results-banner"><span class="student-results-banner-icon" aria-hidden="true">✦</span>
+            <p>La revisión de respuestas se habilita cuando finalizas <strong>todos los intentos permitidos</strong> del cuestionario. Entonces podrás ver lo que marcaste, las respuestas correctas y tus errores.</p>
+          </div>
+          <div class="student-results-toolbar"><div><h3>Tus intentos</h3><p>${report.count || 0} ${report.count === 1 ? 'intento registrado' : 'intentos registrados'}</p></div>
+            <input class="search-field" type="search" data-student-attempt-search placeholder="Buscar cuestionario" aria-label="Buscar cuestionario"></div>
+          <div class="student-attempt-list">${cards.join('') || '<div class="student-results-empty"><span aria-hidden="true">▣</span><h3>Aún no tienes resultados</h3><p>Cuando completes un cuestionario, aquí podrás consultar tu calificación.</p></div>'}</div>
+          ${report.count ? `<div class="student-results-pagination"><span>Página ${report.page || 1} de ${report.pages || 1}</span>
+            <div><button class="btn btn-secondary" data-action="report-page" data-page-number="${Math.max(1, (report.page || 1) - 1)}" ${report.page <= 1 ? 'disabled' : ''}>Anterior</button>
+            <button class="btn btn-secondary" data-action="report-page" data-page-number="${Math.min(report.pages || 1, (report.page || 1) + 1)}" ${report.page >= report.pages ? 'disabled' : ''}>Siguiente</button></div>
+          </div>` : ''}
         </section>`;
-      bindTableFilters();
+      const search = $('[data-student-attempt-search]', $('#page-content'));
+      search?.addEventListener('input', () => {
+        const term = search.value.toLocaleLowerCase('es').trim();
+        $$('[data-student-attempt]', $('#page-content')).forEach(card => {
+          card.hidden = !card.dataset.search.includes(term);
+        });
+      });
       return;
     }
     const columns = ['ESTUDIANTE', 'CUESTIONARIO', 'INICIO', 'FINALIZACIÓN', 'CALIFICACIÓN', 'ESTADO', 'DETALLE'];
@@ -1406,40 +1436,63 @@
       $('#page-content').innerHTML = '<div class="panel empty-state">No hay un resultado para mostrar.</div>';
       return;
     }
+    const ownOnly = can('results.view_own') && !canAny(['results.view_all', 'results.view_assigned']);
+    const finalAttempt = ownOnly && Number(result.attempt_number) >= Number(result.attempts_allowed);
     $('#page-content').innerHTML = `<div class="result-hero"><div class="result-check">✓</div>
       <h2>Evaluación finalizada</h2>
       <p>${escapeHtml(result.quiz_title)} · ${escapeHtml(formatDate(result.submitted_at))}</p>
       <div class="result-grade">${escapeHtml(formatGrade(result.grade))} <small>/ ${escapeHtml(formatGrade(result.max_grade))}</small></div>
       <p>Intento ${escapeHtml(result.attempt_number)} de ${escapeHtml(result.attempts_allowed)}.</p></div>
-      <section class="panel"><div class="panel-title"><div><h3>Tu calificación</h3><p>Podrás revisar tus respuestas cuando finalices todos los intentos permitidos del cuestionario.</p></div></div>
-        <div class="heading-actions"><button class="btn btn-primary" data-action="navigate" data-page="my-results">Ver mis calificaciones</button><button class="btn btn-secondary" data-action="navigate" data-page="available">Volver a cuestionarios</button></div></section>`;
+      <section class="panel"><div class="panel-title"><div><h3>Tu calificación</h3><p>${finalAttempt
+        ? 'Completaste todos los intentos permitidos. Ya puedes consultar la revisión de tus respuestas.'
+        : 'La revisión de respuestas estará disponible cuando completes todos los intentos permitidos.'}</p></div></div>
+        <div class="heading-actions">${finalAttempt ? `<button class="btn btn-primary" data-action="attempt-detail" data-id="${result.id}">Revisar mis respuestas</button>` : ''}
+          <button class="btn btn-primary" data-action="navigate" data-page="my-results">Ver mis calificaciones</button><button class="btn btn-secondary" data-action="navigate" data-page="available">Volver a cuestionarios</button></div></section>`;
     try { await api.get('attempts/'); } catch (error) { console.error('No se pudo actualizar el historial tras finalizar.', error); }
+    if (finalAttempt) await showAttemptDetails(result.id);
   }
 
   async function showAttemptDetails(id) {
     try {
       const attempt = await api.get(`attempts/${id}/`);
       const ownOnly = can('results.view_own') && !canAny(['results.view_all', 'results.view_assigned']);
+      const correctCount = attempt.answer_review?.filter(answer => answer.is_correct).length || 0;
+      const incorrectCount = attempt.answer_review?.length - correctCount || 0;
       const answerReview = Array.isArray(attempt.answer_review)
-        ? `<section class="panel"><div class="panel-title"><div><h3>${ownOnly ? 'Tus respuestas' : 'Respuestas del estudiante'}</h3><p>Revisa la opción marcada y la respuesta correcta de cada pregunta.</p></div></div>
-          <div class="table-wrap"><table class="data-table"><thead><tr><th>PREGUNTA</th><th>RESPUESTA DEL ESTUDIANTE</th><th>RESPUESTA CORRECTA</th><th>RESULTADO</th><th>RETROALIMENTACIÓN</th></tr></thead><tbody>
-          ${attempt.answer_review.map(answer => `<tr><td><strong>${escapeHtml(answer.question)}</strong><small>${escapeHtml(answer.category)}</small></td>
-            <td>${answer.selected_letter ? `<strong>${escapeHtml(answer.selected_letter)}.</strong> ${escapeHtml(answer.selected_text)}` : 'Sin responder'}</td>
-            <td><strong>${escapeHtml(answer.correct_letter)}.</strong> ${escapeHtml(answer.correct_text)}</td>
-            <td><span class="status-pill ${answer.is_correct ? 'pill-green' : 'pill-red'}">${answer.is_correct ? 'Correcta' : 'Incorrecta'}</span></td>
-            <td>${escapeHtml(answer.feedback || '—')}</td></tr>`).join('') || '<tr><td colspan="5">Este intento no tiene preguntas para revisar.</td></tr>'}
-          </tbody></table></div></section>`
+        ? `<section class="answer-review">
+          ${ownOnly ? `<div class="answer-review-summary"><div><span class="student-card-eyebrow">RESUMEN DEL INTENTO</span><h3>Así te fue</h3></div>
+            <div class="answer-review-counts"><span class="answer-count-correct">✓ ${correctCount} ${correctCount === 1 ? 'correcta' : 'correctas'}</span><span class="answer-count-incorrect">× ${incorrectCount} ${incorrectCount === 1 ? 'incorrecta' : 'incorrectas'}</span></div></div>` : ''}
+          ${attempt.answer_review.map((answer, index) => `<article class="answer-review-card ${answer.is_correct ? 'is-correct' : 'is-incorrect'}">
+            <div class="answer-review-question"><span class="answer-review-number">${index + 1}</span>
+              <div><span class="student-card-eyebrow">${escapeHtml(answer.category)}</span><h4>${escapeHtml(answer.question)}</h4></div>
+              <span class="answer-review-result">${answer.is_correct ? 'Correcta' : 'Incorrecta'}</span>
+            </div>
+            <div class="answer-review-options">
+              <div class="answer-review-option ${answer.is_correct ? 'option-correct' : 'option-selected'}"><span class="answer-review-option-label">${ownOnly ? 'Tu respuesta' : 'Respuesta del estudiante'}</span>
+                <strong>${answer.selected_letter ? `${escapeHtml(answer.selected_letter)}. ${escapeHtml(answer.selected_text)}` : 'Sin responder'}</strong></div>
+              ${!answer.is_correct ? `<div class="answer-review-option option-correct"><span class="answer-review-option-label">Respuesta correcta</span>
+                <strong>${escapeHtml(answer.correct_letter)}. ${escapeHtml(answer.correct_text)}</strong></div>` : ''}
+            </div>
+            ${answer.feedback ? `<p class="answer-review-feedback"><strong>Retroalimentación:</strong> ${escapeHtml(answer.feedback)}</p>` : ''}
+          </article>`).join('') || '<div class="student-results-empty"><h3>No hay respuestas para mostrar</h3><p>Este intento no contiene preguntas.</p></div>'}
+        </section>`
         : '<div class="callout">Las respuestas correctas no se exponen en este detalle.</div>';
-      const body = `<div class="profile-detail"><span>Estudiante</span><span>${escapeHtml(attempt.student_name || attempt.student_username)}${attempt.student_code ? ` · ${escapeHtml(attempt.student_code)}` : ''}</span></div>
-        <div class="profile-detail"><span>Cuestionario</span><span>${escapeHtml(attempt.quiz_title)}</span></div>
-        <div class="profile-detail"><span>Número de intento</span><span>${escapeHtml(attempt.attempt_number)}</span></div>
-        <div class="profile-detail"><span>Estado</span><span>${attempt.status === 'COMPLETED' ? 'Finalizado' : 'En curso'}</span></div>
-        <div class="profile-detail"><span>Inicio</span><span>${escapeHtml(formatDate(attempt.started_at))}</span></div>
-        <div class="profile-detail"><span>Finalización</span><span>${escapeHtml(formatDate(attempt.submitted_at))}</span></div>
-        <div class="profile-detail"><span>Duración</span><span>${escapeHtml(attempt.elapsed_minutes)} min</span></div>
-        <div class="profile-detail"><span>Nota</span><span>${attempt.grade === null ? 'Pendiente' : `${escapeHtml(formatGrade(attempt.grade))} / ${escapeHtml(formatGrade(attempt.max_grade))}`}</span></div>
-        ${attempt.answer_review ? answerReview : '<div class="callout">La calificación es calculada por Django al finalizar.</div>'}`;
-      modal('Detalle del intento', 'Revisa las respuestas marcadas y las correcciones del intento.', body, { footer: false, wide: true });
+      const body = `${ownOnly
+        ? `<div class="student-review-heading"><div><span class="student-card-eyebrow">${escapeHtml(attempt.quiz_title)}</span><h3>Intento ${escapeHtml(attempt.attempt_number)} de ${escapeHtml(attempt.attempts_allowed)}</h3></div>
+            <div class="student-review-grade"><span>Tu calificación</span><strong>${attempt.grade === null ? 'Pendiente' : `${escapeHtml(formatGrade(attempt.grade))}<small> / ${escapeHtml(formatGrade(attempt.max_grade))}</small>`}</strong></div></div>`
+        : `<div class="profile-detail"><span>Estudiante</span><span>${escapeHtml(attempt.student_name || attempt.student_username)}${attempt.student_code ? ` · ${escapeHtml(attempt.student_code)}` : ''}</span></div>
+          <div class="profile-detail"><span>Cuestionario</span><span>${escapeHtml(attempt.quiz_title)}</span></div>
+          <div class="profile-detail"><span>Intento</span><span>${escapeHtml(attempt.attempt_number)} de ${escapeHtml(attempt.attempts_allowed)}</span></div>
+          <div class="profile-detail"><span>Estado</span><span>${attempt.status === 'COMPLETED' ? 'Finalizado' : 'En curso'}</span></div>
+          <div class="profile-detail"><span>Inicio</span><span>${escapeHtml(formatDate(attempt.started_at))}</span></div>
+          <div class="profile-detail"><span>Finalización</span><span>${escapeHtml(formatDate(attempt.submitted_at))}</span></div>
+          <div class="profile-detail"><span>Duración</span><span>${escapeHtml(attempt.elapsed_minutes)} min</span></div>
+          <div class="profile-detail"><span>Calificación</span><span>${attempt.grade === null ? 'Pendiente' : `${escapeHtml(formatGrade(attempt.grade))} / ${escapeHtml(formatGrade(attempt.max_grade))}`}</span></div>`}
+        ${attempt.answer_review ? answerReview : '<div class="callout">La calificación se calcula automáticamente al finalizar el intento.</div>'}`;
+      modal(ownOnly ? 'Revisión de respuestas' : 'Detalle del intento',
+        ownOnly ? 'Consulta lo que respondiste y revisa las respuestas correctas.' : 'Respuestas marcadas y correcciones del intento.',
+        body,
+        { footer: false, wide: true });
     } catch (error) { toast(error.message, 'error'); }
   }
 
