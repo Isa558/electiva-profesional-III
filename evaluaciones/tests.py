@@ -118,6 +118,7 @@ class EvaluationApiTests(TestCase):
         self.assertIn('results', response.data)
 
     def test_report_filters_aggregate_results_and_export_complete_xlsx(self):
+        self.assertIn('results.view_all', self.admin_role.permissions)
         self.quiz.academic_period = '2026-2'
         self.quiz.course_group = 'Sexto A'
         self.quiz.save(update_fields=['academic_period', 'course_group'])

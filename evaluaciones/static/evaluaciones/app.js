@@ -23,7 +23,7 @@
     { page: 'questions', label: 'Banco de preguntas', icon: '▤', permission: 'questions.manage' },
     { page: 'imports', label: 'Importar preguntas', icon: '⇧', permission: 'questions.manage' },
     { page: 'quizzes', label: 'Cuestionarios', icon: '▣', permission: 'quizzes.manage' },
-    { page: 'results', label: 'Resultados', icon: '▥', any: ['results.view_all', 'results.view_assigned'] },
+    { page: 'results', label: 'Reportes de estudiantes', icon: '▥', any: ['results.view_all', 'results.view_assigned'] },
     { page: 'available', label: 'Cuestionarios disponibles', icon: '▣', permission: 'quizzes.take' },
     { page: 'my-results', label: 'Mis calificaciones', icon: '◷', permission: 'results.view_own' },
     { page: 'history', label: 'Historial de intentos', icon: '◷', permission: 'results.view_own' },
@@ -405,7 +405,7 @@
     if (can('roles.manage')) shortcuts.push(quickLink('Configurar roles y permisos', 'roles', '⚿'));
     if (can('questions.manage')) shortcuts.push(quickLink('Gestionar banco de preguntas', 'questions', '▤'));
     if (can('quizzes.manage')) shortcuts.push(quickLink('Configurar cuestionarios', 'quizzes', '▣'));
-    if (canAny(['results.view_all', 'results.view_assigned'])) shortcuts.push(quickLink('Consultar resultados', 'results', '▥'));
+    if (canAny(['results.view_all', 'results.view_assigned'])) shortcuts.push(quickLink('Ver notas e intentos de estudiantes', 'results', '▥'));
     if (can('quizzes.take')) shortcuts.push(quickLink('Presentar evaluación', 'available', '▷'));
     if (can('results.view_own')) shortcuts.push(quickLink('Ver mis calificaciones', 'my-results', '◷'));
     if (can('results.view_own')) shortcuts.push(quickLink('Historial de intentos', 'history', '◷'));
@@ -666,7 +666,7 @@
     const intro = ownOnly
       ? historyPage ? 'Revisa el detalle de tus evaluaciones anteriores.' : 'Consulta tus calificaciones e intentos personales.'
       : 'Consulta los resultados de los estudiantes según los permisos asignados a tu rol.';
-    const title = ownOnly ? historyPage ? 'Historial de intentos' : 'Mis resultados' : 'Resultados de evaluaciones';
+    const title = ownOnly ? historyPage ? 'Historial de intentos' : 'Mis resultados' : 'Reporte de estudiantes';
     const tablePanel = `<section class="panel"><div class="panel-title"><div><h3>Registro de intentos</h3><p>${report.count || 0} intento(s) encontrados; páginas de 10 filas.</p></div></div>
       ${toolbar('Buscar en esta página', filters)}
       ${table(columns, rows, 'Aún no se han registrado resultados.')}
