@@ -736,35 +736,34 @@
     const report = await api.get(`reportes/?${params.toString()}`);
     const items = report.results || [];
     const historyPage = app.page === 'history';
-    const columns = ownOnly
-      ? historyPage
-        ? ['ESTUDIANTE', 'CUESTIONARIO', 'INTENTO', 'PUNTAJE', 'NOTA', 'ESTADO', 'DURACIÓN', 'FECHA', 'REVISIÓN']
-        : ['CUESTIONARIO', 'FECHA', 'CALIFICACIÓN', 'ESTADO', 'DETALLE']
-      : ['ESTUDIANTE', 'CUESTIONARIO', 'INICIO', 'FINALIZACIÓN', 'CALIFICACIÓN', 'ESTADO', 'DETALLE'];
-    const rows = items.map(item => {
-      return ownOnly
-        ? historyPage
-          ? `<tr data-search="${escapeHtml(`${item.quiz_title} ${item.status} ${fullName()} ${item.student_code}`.toLocaleLowerCase('es'))}" data-status="${item.status}" data-quiz="${item.quiz}">
-            <td><strong>${escapeHtml(fullName())}</strong><small>${escapeHtml(item.student_code || '')}</small></td>
-            <td>${escapeHtml(item.quiz_title)}</td><td>${escapeHtml(item.attempt_number)}</td>
-            <td>${item.grade === null ? '—' : `${escapeHtml(formatGrade(item.grade))} / ${escapeHtml(formatGrade(item.max_grade))}`}</td>
-            <td><strong>${item.grade === null ? '—' : `${escapeHtml(formatGrade(item.grade))} / ${escapeHtml(formatGrade(item.max_grade))}`}</strong></td>
-            <td>${gradePill(item.grade, item.max_grade, item.passing_grade)}</td><td>${escapeHtml(item.elapsed_minutes ?? '—')} min</td>
-            <td>${escapeHtml(formatDate(item.submitted_at || item.started_at, { dateStyle: 'short', timeStyle: 'short' }))}</td>
-            <td><button class="text-link" data-action="attempt-detail" data-id="${item.id}">Ver detalle</button></td></tr>`
-          : `<tr data-search="${escapeHtml(`${item.quiz_title} ${item.status}`.toLocaleLowerCase('es'))}" data-status="${item.status}" data-quiz="${item.quiz}">
-            <td><strong>${escapeHtml(item.quiz_title)}</strong><small>Intento ${escapeHtml(item.attempt_number)} · Nota máxima ${escapeHtml(formatGrade(item.max_grade))}</small></td>
-            <td>${escapeHtml(formatDate(item.submitted_at || item.started_at))}</td>
-            <td><strong>${item.grade === null ? 'En curso' : `${escapeHtml(formatGrade(item.grade))} / ${escapeHtml(formatGrade(item.max_grade))}`}</strong></td>
-            <td>${gradePill(item.grade, item.max_grade, item.passing_grade)}</td>
-            <td><button class="text-link" data-action="attempt-detail" data-id="${item.id}">Ver detalle</button></td></tr>`
-        : `<tr data-search="${escapeHtml(`${item.student_name} ${item.student_username} ${item.quiz_title} ${item.status}`.toLocaleLowerCase('es'))}" data-status="${item.status}">
+    if (ownOnly) {
+      const rows = items.map(item => `<tr data-search="${escapeHtml(`${item.quiz_title} ${item.status} intento ${item.attempt_number}`.toLocaleLowerCase('es'))}">
+        <td><strong>${escapeHtml(item.quiz_title)}</strong></td>
+        <td>Intento ${escapeHtml(item.attempt_number)} de ${escapeHtml(item.attempts_allowed)}</td>
+        <td>${escapeHtml(formatDate(item.submitted_at || item.started_at, { dateStyle: 'short', timeStyle: 'short' }))}</td>
+        <td><strong>${item.grade === null ? 'Pendiente' : `${escapeHtml(formatGrade(item.grade))} / ${escapeHtml(formatGrade(item.max_grade))}`}</strong></td>
+      </tr>`);
+      const title = historyPage ? 'Historial de calificaciones' : 'Mis calificaciones';
+      const intro = 'Consulta tu nota y el resultado de cada intento. El detalle de respuestas y el análisis por ejes son exclusivos del docente.';
+      $('#page-content').innerHTML = `${heading(title, intro)}
+        <section class="panel"><div class="panel-title"><div><h3>Mis intentos</h3><p>${report.count || 0} intento(s) registrados. Cada fila corresponde a un intento distinto.</p></div></div>
+          ${toolbar('Buscar cuestionario', '')}
+          ${table(['CUESTIONARIO', 'INTENTO', 'FECHA', 'NOTA'], rows, 'Todavía no tienes intentos registrados.')}
+          <div class="heading-actions"><button class="btn btn-secondary" data-action="report-page" data-page-number="${Math.max(1, (report.page || 1) - 1)}" ${report.page <= 1 ? 'disabled' : ''}>Anterior</button>
+          <span>Página ${report.page || 1} de ${report.pages || 1}</span>
+          <button class="btn btn-secondary" data-action="report-page" data-page-number="${Math.min(report.pages || 1, (report.page || 1) + 1)}" ${report.page >= report.pages ? 'disabled' : ''}>Siguiente</button></div>
+        </section>`;
+      bindTableFilters();
+      return;
+    }
+    const columns = ['ESTUDIANTE', 'CUESTIONARIO', 'INICIO', 'FINALIZACIÓN', 'CALIFICACIÓN', 'ESTADO', 'DETALLE'];
+    const rows = items.map(item =>
+        `<tr data-search="${escapeHtml(`${item.student_name} ${item.student_username} ${item.quiz_title} ${item.status}`.toLocaleLowerCase('es'))}" data-status="${item.status}">
           <td><strong>${escapeHtml(item.student_name || item.student_username)}</strong><small>${escapeHtml(item.student_code || '')}</small></td><td>${escapeHtml(item.quiz_title)}</td>
           <td>${escapeHtml(formatDate(item.started_at))}</td><td>${escapeHtml(formatDate(item.submitted_at))}</td>
           <td>${item.grade === null ? '—' : `<strong>${escapeHtml(formatGrade(item.grade))} / ${escapeHtml(formatGrade(item.max_grade))}</strong>`}</td>
           <td>${item.status === 'COMPLETED' ? gradePill(item.grade, item.max_grade, item.passing_grade) : '<span class="status-pill pill-amber">En curso</span>'}</td>
-          <td><button class="icon-action" data-action="attempt-detail" data-id="${item.id}" title="Ver detalle">↗</button></td></tr>`;
-    });
+          <td><button class="icon-action" data-action="attempt-detail" data-id="${item.id}" title="Ver detalle">↗</button></td></tr>`);
     const facets = report.facets || { years: [], periods: [], courses: [], axes: [], students: [] };
     const selectOptions = (values, selected, placeholder, map = value => [value, value]) =>
       `<option value="">${placeholder}</option>${values.map(value => {
@@ -783,10 +782,8 @@
       <button class="btn btn-secondary" data-action="export-report" data-report-type="axes">Excel por eje</button>
       <button class="btn btn-secondary" data-action="export-report" data-report-type="history">Excel historial</button>
     </div>`;
-    const intro = ownOnly
-      ? historyPage ? 'Revisa el detalle de tus evaluaciones anteriores.' : 'Consulta tus calificaciones e intentos personales.'
-      : 'Consulta los resultados de los estudiantes según los permisos asignados a tu rol.';
-    const title = ownOnly ? historyPage ? 'Historial de intentos' : 'Mis resultados' : 'Reporte de estudiantes';
+    const intro = 'Consulta los resultados de los estudiantes según los permisos asignados a tu rol.';
+    const title = 'Reporte de estudiantes';
     const tablePanel = `<section class="panel"><div class="panel-title"><div><h3>Registro de intentos</h3><p>${report.count || 0} intento(s) encontrados; páginas de 10 filas.</p></div></div>
       ${toolbar('Buscar en esta página', filters)}
       ${table(columns, rows, 'Aún no se han registrado resultados.')}
@@ -814,7 +811,7 @@
       ${metric('Promedio', formatGrade(summary.average_grade), 'Calificaciones finalizadas', '↗')}
       ${metric('Aprobados / no aprobados', `${summary.passed || 0} / ${summary.failed || 0}`, 'Según umbral del cuestionario', '★')}
       ${metric('Mínima / máxima', `${formatGrade(summary.minimum_grade)} / ${formatGrade(summary.maximum_grade)}`, 'Sobre la escala configurada', '⇵')}</div>
-      ${exportButtons}${tablePanel}${ownOnly ? '' : reportTables}`;
+      ${exportButtons}${tablePanel}${reportTables}`;
     bindTableFilters();
     $$('[data-report-filter]', $('#page-content')).forEach(input => {
       input.addEventListener('change', () => {
@@ -1406,23 +1403,21 @@
       $('#page-content').innerHTML = '<div class="panel empty-state">No hay un resultado para mostrar.</div>';
       return;
     }
-    const passed = Number(result.grade) >= Number(result.passing_grade || 3);
-    $('#page-content').innerHTML = `<div class="result-hero"><div class="result-check">${passed ? '✓' : '!'}</div>
-      <h2>${passed ? '¡Evaluación aprobada!' : 'Evaluación finalizada'}</h2>
+    $('#page-content').innerHTML = `<div class="result-hero"><div class="result-check">✓</div>
+      <h2>Evaluación finalizada</h2>
       <p>${escapeHtml(result.quiz_title)} · ${escapeHtml(formatDate(result.submitted_at))}</p>
       <div class="result-grade">${escapeHtml(formatGrade(result.grade))} <small>/ ${escapeHtml(formatGrade(result.max_grade))}</small></div>
-      <p>${passed ? 'Cumpliste con la nota mínima establecida.' : `La nota mínima para aprobar era ${escapeHtml(formatGrade(result.passing_grade))}.`}</p></div>
-      <section class="panel"><div class="panel-title"><div><h3>Resumen del intento</h3><p>Tu calificación fue calculada y registrada por el servidor.</p></div></div>
-        <div class="profile-detail"><span>Cuestionario</span><span>${escapeHtml(result.quiz_title)}</span></div>
-        <div class="profile-detail"><span>Calificación final</span><span>${escapeHtml(formatGrade(result.grade))} / ${escapeHtml(formatGrade(result.max_grade))}</span></div>
-        <div class="profile-detail"><span>Nota mínima</span><span>${escapeHtml(formatGrade(result.passing_grade))}</span></div>
-        <div class="profile-detail"><span>Inicio</span><span>${escapeHtml(formatDate(result.started_at))}</span></div>
-        <div class="profile-detail"><span>Finalización</span><span>${escapeHtml(formatDate(result.submitted_at))}</span></div>
-        <div class="heading-actions" style="margin-top:16px"><button class="btn btn-primary" data-action="attempt-detail" data-id="${result.id}">Revisar mis respuestas y errores</button><button class="btn btn-secondary" data-action="navigate" data-page="my-results">Ver mis calificaciones</button><button class="btn btn-secondary" data-action="navigate" data-page="available">Volver a cuestionarios</button></div></section>`;
+      <p>Intento ${escapeHtml(result.attempt_number)} de ${escapeHtml(result.attempts_allowed)}.</p></div>
+      <section class="panel"><div class="panel-title"><div><h3>Tu calificación</h3><p>Si tienes más intentos permitidos, cada resultado aparecerá en Mis calificaciones.</p></div></div>
+        <div class="heading-actions"><button class="btn btn-primary" data-action="navigate" data-page="my-results">Ver mis calificaciones</button><button class="btn btn-secondary" data-action="navigate" data-page="available">Volver a cuestionarios</button></div></section>`;
     try { await api.get('attempts/'); } catch (error) { console.error('No se pudo actualizar el historial tras finalizar.', error); }
   }
 
   async function showAttemptDetails(id) {
+    if (can('results.view_own') && !canAny(['results.view_all', 'results.view_assigned'])) {
+      toast('El detalle de respuestas está disponible únicamente para el docente.', 'error');
+      return;
+    }
     try {
       const attempt = await api.get(`attempts/${id}/`);
       const answerReview = Array.isArray(attempt.answer_review)

@@ -389,6 +389,7 @@ class EvaluationApiTests(TestCase):
         self.assertEqual(start.status_code, 201)
         self.assertEqual(start.data['duration_minutes'], self.quiz.duration_minutes)
         self.assertEqual(start.data['attempt_number'], 1)
+        self.assertEqual(start.data['attempts_allowed'], self.quiz.attempts_allowed)
         self.assertEqual(start.data['student_name'], self.student.username)
         payload = str(start.data)
         self.assertNotIn('is_correct', payload)
@@ -409,10 +410,44 @@ class EvaluationApiTests(TestCase):
         self.assertEqual(submitted.data['status'], Attempt.Status.COMPLETED)
         self.assertEqual(submitted.data['questions'], [])
         student_detail = self.client.get(f"/api/attempts/{start.data['id']}/")
-        self.assertEqual(len(student_detail.data['answer_review']), 1)
-        self.assertEqual(student_detail.data['answer_review'][0]['selected_letter'], 'A')
-        self.assertEqual(student_detail.data['answer_review'][0]['correct_letter'], 'A')
-        self.assertTrue(student_detail.data['answer_review'][0]['is_correct'])
+        self.assertNotIn('answer_review', student_detail.data)
+
+    def test_student_report_only_returns_grade_and_attempt_count_without_axes(self):
+        first_attempt = Attempt.objects.create(
+            user=self.student,
+            quiz=self.quiz,
+            status=Attempt.Status.COMPLETED,
+            grade=Decimal('4.00'),
+            submitted_at=timezone.now(),
+        )
+        second_attempt = Attempt.objects.create(
+            user=self.student,
+            quiz=self.quiz,
+            status=Attempt.Status.COMPLETED,
+            grade=Decimal('5.00'),
+            submitted_at=timezone.now(),
+        )
+        self.client.force_authenticate(self.student)
+
+        report = self.client.get('/api/reportes/')
+
+        self.assertEqual(report.status_code, 200)
+        self.assertNotIn('axes', report.data)
+        self.assertNotIn('difficulty', report.data)
+        self.assertNotIn('facets', report.data)
+        self.assertNotIn('summary', report.data)
+        self.assertEqual([row['id'] for row in report.data['results']], [second_attempt.pk, first_attempt.pk])
+        self.assertEqual([row['attempt_number'] for row in report.data['results']], [2, 1])
+        self.assertTrue(all(row['attempts_allowed'] == 2 for row in report.data['results']))
+        self.assertEqual(
+            {key for key in report.data['results'][0]},
+            {
+                'id', 'quiz', 'quiz_title', 'attempt_number', 'attempts_allowed',
+                'started_at', 'submitted_at', 'status', 'grade', 'max_grade',
+            },
+        )
+        self.assertEqual(self.client.get('/api/reportes/?axis=Razonamiento').status_code, 403)
+        self.assertEqual(self.client.get('/api/reportes/export/axes/').status_code, 403)
 
     def test_admin_can_review_selected_and_correct_answers_for_completed_attempt(self):
         attempt = Attempt.objects.create(
@@ -445,6 +480,23 @@ class EvaluationApiTests(TestCase):
             'is_correct': False,
             'feedback': '',
         }])
+
+        teacher_role = Role.objects.create(
+            name='Docente revisor',
+            slug='docente-revisor-intentos',
+            permissions=['results.view_assigned'],
+        )
+        teacher = User.objects.create_user('teacher-reviewer', password='Teacher-reviewer-123!')
+        UserProfile.objects.create(user=teacher, role=teacher_role)
+        self.quiz.created_by = teacher
+        self.quiz.save(update_fields=['created_by'])
+
+        self.client.force_authenticate(teacher)
+        teacher_detail = self.client.get(f'/api/attempts/{attempt.pk}/')
+
+        self.assertEqual(teacher_detail.status_code, 200)
+        self.assertEqual(teacher_detail.data['answer_review'][0]['selected_letter'], 'B')
+        self.assertFalse(teacher_detail.data['answer_review'][0]['is_correct'])
 
     def test_student_cannot_read_another_users_attempt(self):
         attempt = Attempt.objects.create(user=self.student, quiz=self.quiz)

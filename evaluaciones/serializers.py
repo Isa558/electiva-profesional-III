@@ -329,6 +329,7 @@ class AttemptSerializer(serializers.ModelSerializer):
     attempt_number = serializers.SerializerMethodField()
     elapsed_minutes = serializers.SerializerMethodField()
     duration_minutes = serializers.IntegerField(source='quiz.duration_minutes', read_only=True)
+    attempts_allowed = serializers.IntegerField(source='quiz.attempts_allowed', read_only=True)
     max_grade = serializers.DecimalField(source='quiz.max_grade', max_digits=5, decimal_places=2, read_only=True)
     passing_grade = serializers.DecimalField(source='quiz.passing_grade', max_digits=5, decimal_places=2, read_only=True)
     questions = serializers.SerializerMethodField()
@@ -336,7 +337,7 @@ class AttemptSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Attempt
-        fields = ['id', 'quiz', 'quiz_title', 'student_username', 'student_name', 'student_code', 'attempt_number', 'elapsed_minutes', 'duration_minutes', 'max_grade', 'passing_grade', 'status', 'started_at', 'submitted_at', 'grade', 'questions', 'saved_answers']
+        fields = ['id', 'quiz', 'quiz_title', 'student_username', 'student_name', 'student_code', 'attempt_number', 'attempts_allowed', 'elapsed_minutes', 'duration_minutes', 'max_grade', 'passing_grade', 'status', 'started_at', 'submitted_at', 'grade', 'questions', 'saved_answers']
         read_only_fields = fields
 
     @extend_schema_field(StudentQuestionSerializer(many=True))

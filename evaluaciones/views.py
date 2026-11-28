@@ -657,11 +657,23 @@ class ReportView(APIView):
         attempts, error = _report_attempts_for_user(request.user)
         if error:
             return error
+        own_results_only = False
+        if not request.user.is_superuser:
+            permissions = request.user.profile.role.permissions
+            own_results_only = (
+                'results.view_own' in permissions
+                and 'results.view_all' not in permissions
+                and 'results.view_assigned' not in permissions
+            )
+            if own_results_only and request.query_params.get('axis'):
+                return Response(
+                    {'detail': 'El análisis por ejes está disponible únicamente para docentes.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
         all_attempts = attempts
         attempts, filters, error = _filtered_report_attempts(attempts, request.query_params)
         if error:
             return error
-        summary, axes, difficulty = _report_aggregates(attempts, filters['axis'])
         page = request.query_params.get('page', '1')
         page_size = request.query_params.get('page_size', '10')
         try:
@@ -674,6 +686,27 @@ class ReportView(APIView):
         count = attempts.count()
         start = (page - 1) * page_size
         results = attempts.order_by('-started_at', '-id')[start:start + page_size]
+        if own_results_only:
+            serialized_results = AttemptSerializer(
+                results,
+                many=True,
+                context={'request': request},
+            ).data
+            student_results = [{
+                key: attempt[key]
+                for key in (
+                    'id', 'quiz', 'quiz_title', 'attempt_number', 'attempts_allowed',
+                    'started_at', 'submitted_at', 'status', 'grade', 'max_grade',
+                )
+            } for attempt in serialized_results]
+            return Response({
+                'count': count,
+                'page': page,
+                'page_size': page_size,
+                'pages': (count + page_size - 1) // page_size,
+                'results': student_results,
+            })
+        summary, axes, difficulty = _report_aggregates(attempts, filters['axis'])
         return Response({
             'filters': filters,
             'facets': _report_facets(all_attempts, filters),
@@ -712,6 +745,17 @@ class ReportExportView(APIView):
         attempts, error = _report_attempts_for_user(request.user)
         if error:
             return error
+        if not request.user.is_superuser:
+            permissions = request.user.profile.role.permissions
+            if (
+                'results.view_own' in permissions
+                and 'results.view_all' not in permissions
+                and 'results.view_assigned' not in permissions
+            ):
+                return Response(
+                    {'detail': 'Las exportaciones de informes están disponibles únicamente para docentes.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
         attempts, filters, error = _filtered_report_attempts(attempts, request.query_params)
         if error:
             return error
@@ -878,7 +922,7 @@ class AttemptDetailView(APIView):
                 attempt.status == Attempt.Status.COMPLETED and 'results.view_own' not in role.permissions
             ):
                 return Response({'detail': 'Tu rol no puede consultar resultados.'}, status=status.HTTP_403_FORBIDDEN)
-            can_review_answers = attempt.status == Attempt.Status.COMPLETED and 'results.view_own' in role.permissions
+            can_review_answers = False
         return Response(AttemptDetailSerializer(attempt, context={
             'request': request,
             'include_answer_review': can_review_answers and attempt.status == Attempt.Status.COMPLETED,
