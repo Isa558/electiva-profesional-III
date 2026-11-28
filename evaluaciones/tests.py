@@ -490,6 +490,50 @@ class EvaluationApiTests(TestCase):
         report_after_final_attempt = self.client.get('/api/reportes/')
         self.assertTrue(all(row['answer_review_available'] for row in report_after_final_attempt.data['results']))
 
+    def test_teacher_report_groups_attempts_per_student_and_shows_highest_grade(self):
+        self.quiz.attempts_allowed = 3
+        self.quiz.save(update_fields=['attempts_allowed'])
+        first_started_at = timezone.now() - timedelta(hours=3)
+        student_attempts = [
+            Attempt.objects.create(
+                user=self.student,
+                quiz=self.quiz,
+                status=Attempt.Status.COMPLETED,
+                grade=grade,
+                started_at=first_started_at + timedelta(hours=index),
+                submitted_at=first_started_at + timedelta(hours=index, minutes=20),
+            )
+            for index, grade in enumerate((
+                Decimal('2.50'),
+                Decimal('4.75'),
+                Decimal('3.50'),
+            ))
+        ]
+        Attempt.objects.create(
+            user=self.other_student,
+            quiz=self.quiz,
+            status=Attempt.Status.COMPLETED,
+            grade=Decimal('3.00'),
+            submitted_at=timezone.now(),
+        )
+        self.client.force_authenticate(self.admin)
+
+        report = self.client.get('/api/reportes/')
+
+        self.assertEqual(report.status_code, 200)
+        self.assertEqual(report.data['student_group_count'], 2)
+        student_group = next(
+            group for group in report.data['student_groups']
+            if group['student_username'] == self.student.username
+        )
+        self.assertEqual(student_group['attempt_count'], 3)
+        self.assertEqual(student_group['attempts_allowed'], 3)
+        self.assertEqual(Decimal(student_group['highest_grade']), Decimal('4.75'))
+        self.assertEqual(
+            [attempt['id'] for attempt in student_group['attempts']],
+            [attempt.pk for attempt in student_attempts],
+        )
+
     def test_admin_can_review_selected_and_correct_answers_for_completed_attempt(self):
         attempt = Attempt.objects.create(
             user=self.student,

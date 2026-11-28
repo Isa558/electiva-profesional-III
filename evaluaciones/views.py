@@ -657,6 +657,9 @@ class ReportView(APIView):
                 'page_size': serializers.IntegerField(),
                 'pages': serializers.IntegerField(),
                 'results': AttemptSerializer(many=True),
+                'student_group_count': serializers.IntegerField(),
+                'student_group_pages': serializers.IntegerField(),
+                'student_groups': serializers.ListField(child=serializers.DictField()),
             },
         )},
     )
@@ -735,6 +738,41 @@ class ReportView(APIView):
                 'results': student_results,
             })
         summary, axes, difficulty = _report_aggregates(attempts, filters['axis'])
+        student_groups_query = attempts.values('user_id', 'quiz_id').annotate(
+            latest_started_at=Max('started_at'),
+            attempt_count=Count('id'),
+            highest_grade=Max('grade'),
+        ).order_by('-latest_started_at', '-quiz_id', 'user_id')
+        student_group_count = student_groups_query.count()
+        group_page = student_groups_query[start:start + page_size]
+        student_groups = []
+        for group in group_page:
+            group_attempts = attempts.filter(
+                user_id=group['user_id'],
+                quiz_id=group['quiz_id'],
+            ).select_related('quiz', 'user').order_by('started_at', 'id')
+            serialized_attempts = AttemptSerializer(
+                group_attempts,
+                many=True,
+                context={'request': request},
+            ).data
+            if not serialized_attempts:
+                continue
+            first_attempt = serialized_attempts[0]
+            student_groups.append({
+                'student_id': group['user_id'],
+                'quiz': group['quiz_id'],
+                'student_name': first_attempt['student_name'],
+                'student_username': first_attempt['student_username'],
+                'student_code': first_attempt['student_code'],
+                'quiz_title': first_attempt['quiz_title'],
+                'attempt_count': group['attempt_count'],
+                'attempts_allowed': first_attempt['attempts_allowed'],
+                'highest_grade': str(group['highest_grade']) if group['highest_grade'] is not None else None,
+                'max_grade': first_attempt['max_grade'],
+                'passing_grade': first_attempt['passing_grade'],
+                'attempts': serialized_attempts,
+            })
         return Response({
             'filters': filters,
             'facets': _report_facets(all_attempts, filters),
@@ -746,6 +784,9 @@ class ReportView(APIView):
             'page_size': page_size,
             'pages': (count + page_size - 1) // page_size,
             'results': AttemptSerializer(results, many=True, context={'request': request}).data,
+            'student_group_count': student_group_count,
+            'student_groups': student_groups,
+            'student_group_pages': (student_group_count + page_size - 1) // page_size,
         })
 
 

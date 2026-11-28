@@ -616,3 +616,29 @@ label { display: block; margin: 18px 0 8px; color: #314641; font-size: 12px; fon
   .answer-review-result { grid-column: 2; justify-self: start; }
   .student-results-pagination { align-items: flex-start; flex-direction: column; }
 }
+.student-attempt-tabs { display: flex; gap: 8px; padding: 5px 0 14px; overflow-x: auto; border-bottom: 1px solid #e8edf2; }
+.student-attempt-tab { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; padding: 9px 12px; color: #64788e; border: 1px solid #e1e8ef; border-radius: 9px; background: #fff; font-size: 10px; transition: background .15s, border-color .15s, color .15s; }
+.student-attempt-tab strong { color: #405973; font-size: 11px; }
+.student-attempt-tab:hover { border-color: #9ccdc0; }
+.student-attempt-tab.active { color: #126f67; border-color: #8bc7b5; background: #edf8f3; box-shadow: 0 2px 8px #16796d0c; }
+.student-attempt-tab.active strong { color: #126f67; }
+.student-attempt-tab-panel { padding-top: 15px; }
+.teacher-group-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 16px; margin-bottom: 14px; border: 1px solid #e4eaf0; border-radius: 11px; background: #f8fafc; }
+.teacher-group-heading h3 { margin: 0 0 4px; color: #30465f; font: 800 15px Manrope, sans-serif; }
+.teacher-group-heading p { margin: 0; color: #7d8da1; font-size: 10px; }
+.teacher-group-heading > div:last-child { flex: 0 0 auto; text-align: right; }
+.teacher-group-heading > div:last-child strong { display: block; color: #16847e; font: 800 17px Manrope, sans-serif; }
+.teacher-attempt-review { display: grid; gap: 12px; }
+.teacher-attempt-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid #e4eaf0; border-radius: 10px; background: white; }
+.teacher-attempt-summary > div:first-child > strong, .teacher-attempt-summary > div:first-child > small { display: block; }
+.teacher-attempt-summary > div:first-child > strong { color: #30465f; font: 800 15px Manrope, sans-serif; }
+.teacher-attempt-summary > div:first-child > small { margin-top: 3px; color: #8493a5; font-size: 9px; }
+.teacher-attempt-summary .answer-review-counts { justify-content: flex-end; }
+@media (max-width: 640px) {
+  .teacher-group-heading { align-items: flex-start; padding: 12px; }
+  .teacher-group-heading h3 { font-size: 13px; }
+  .teacher-group-heading p { max-width: 230px; line-height: 1.5; }
+  .student-attempt-tab { padding: 8px 10px; }
+  .teacher-attempt-summary { align-items: flex-start; flex-direction: column; }
+  .teacher-attempt-summary .answer-review-counts { justify-content: flex-start; }
+}

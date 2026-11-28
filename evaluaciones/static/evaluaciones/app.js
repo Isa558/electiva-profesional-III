@@ -789,14 +789,21 @@
       });
       return;
     }
-    const columns = ['ESTUDIANTE', 'CUESTIONARIO', 'INICIO', 'FINALIZACIÓN', 'CALIFICACIÓN', 'ESTADO', 'DETALLE'];
-    const rows = items.map(item =>
-        `<tr data-search="${escapeHtml(`${item.student_name} ${item.student_username} ${item.quiz_title} ${item.status}`.toLocaleLowerCase('es'))}" data-status="${item.status}">
-          <td><strong>${escapeHtml(item.student_name || item.student_username)}</strong><small>${escapeHtml(item.student_code || '')}</small></td><td>${escapeHtml(item.quiz_title)}</td>
-          <td>${escapeHtml(formatDate(item.started_at))}</td><td>${escapeHtml(formatDate(item.submitted_at))}</td>
-          <td>${item.grade === null ? '—' : `<strong>${escapeHtml(formatGrade(item.grade))} / ${escapeHtml(formatGrade(item.max_grade))}</strong>`}</td>
-          <td>${item.status === 'COMPLETED' ? gradePill(item.grade, item.max_grade, item.passing_grade) : '<span class="status-pill pill-amber">En curso</span>'}</td>
-          <td><button class="icon-action" data-action="attempt-detail" data-id="${item.id}" title="Ver detalle">↗</button></td></tr>`);
+    const groups = report.student_groups || [];
+    app.reportStudentGroups = groups;
+    const columns = ['ESTUDIANTE', 'CUESTIONARIO', 'INTENTOS', 'NOTA MÁS ALTA', 'ESTADO', 'DETALLE'];
+    const rows = groups.map((group, index) => {
+      const completedAttempts = group.attempts.filter(attempt => attempt.status === 'COMPLETED').length;
+      const hasInProgress = group.attempts.some(attempt => attempt.status === 'IN_PROGRESS');
+      const highestGrade = group.highest_grade;
+      return `<tr data-search="${escapeHtml(`${group.student_name} ${group.student_username} ${group.student_code} ${group.quiz_title}`.toLocaleLowerCase('es'))}">
+          <td><strong>${escapeHtml(group.student_name || group.student_username)}</strong><small>${escapeHtml(group.student_code || group.student_username || '')}</small></td>
+          <td>${escapeHtml(group.quiz_title)}</td>
+          <td><strong>${group.attempt_count} de ${group.attempts_allowed}</strong><small>${completedAttempts} finalizado(s)${hasInProgress ? ' · uno en curso' : ''}</small></td>
+          <td>${highestGrade === null ? '—' : `<strong>${escapeHtml(formatGrade(highestGrade))} / ${escapeHtml(formatGrade(group.max_grade))}</strong><small>Mejor resultado</small>`}</td>
+          <td>${hasInProgress ? '<span class="status-pill pill-amber">En curso</span>' : '<span class="status-pill pill-green">Finalizado</span>'}</td>
+          <td><button class="btn btn-secondary" data-action="student-group-detail" data-index="${index}">Ver ${group.attempt_count} intento(s)</button></td></tr>`;
+    });
     const facets = report.facets || { years: [], periods: [], courses: [], axes: [], students: [] };
     const selectOptions = (values, selected, placeholder, map = value => [value, value]) =>
       `<option value="">${placeholder}</option>${values.map(value => {
@@ -817,12 +824,12 @@
     </div>`;
     const intro = 'Consulta los resultados de los estudiantes según los permisos asignados a tu rol.';
     const title = 'Reporte de estudiantes';
-    const tablePanel = `<section class="panel"><div class="panel-title"><div><h3>Registro de intentos</h3><p>${report.count || 0} intento(s) encontrados; páginas de 10 filas.</p></div></div>
+    const tablePanel = `<section class="panel"><div class="panel-title"><div><h3>Resultados por estudiante</h3><p>${report.student_group_count || 0} estudiante(s) y cuestionario(s); ${report.count || 0} intento(s) en total. Se muestra la nota más alta de cada estudiante por cuestionario.</p></div></div>
       ${toolbar('Buscar en esta página', filters)}
       ${table(columns, rows, 'Aún no se han registrado resultados.')}
       <div class="heading-actions"><button class="btn btn-secondary" data-action="report-page" data-page-number="${Math.max(1, (report.page || 1) - 1)}" ${report.page <= 1 ? 'disabled' : ''}>Anterior</button>
-      <span>Página ${report.page || 1} de ${report.pages || 1}</span>
-      <button class="btn btn-secondary" data-action="report-page" data-page-number="${Math.min(report.pages || 1, (report.page || 1) + 1)}" ${report.page >= report.pages ? 'disabled' : ''}>Siguiente</button></div></section>`;
+      <span>Página ${report.page || 1} de ${report.student_group_pages || 1}</span>
+      <button class="btn btn-secondary" data-action="report-page" data-page-number="${Math.min(report.student_group_pages || 1, (report.page || 1) + 1)}" ${report.page >= report.student_group_pages ? 'disabled' : ''}>Siguiente</button></div></section>`;
     const axisRows = (report.axes || []).map(row => `<tr><td>${escapeHtml(row.axis)}</td><td>${row.responses}</td><td>${row.correct}</td><td>${row.incorrect}</td><td>${row.accuracy_percent.toFixed(2)}%</td></tr>`);
     const difficultyRows = (report.difficulty || []).slice(0, 10).map(row => `<tr><td>${row.question_id}</td><td>${escapeHtml(row.axis)}</td><td>${escapeHtml(row.question)}</td><td>${row.responses}</td><td>${row.incorrect}</td><td>${row.accuracy_percent.toFixed(2)}%</td></tr>`);
     const periodRows = (summary.by_period || []).map(row => `<tr><td>${row.year}</td><td>${escapeHtml(row.period || '—')}</td><td>${row.students}</td><td>${row.attempts}</td><td>${row.average == null ? '—' : Number(row.average).toFixed(2)}</td><td>${row.minimum ?? '—'}</td><td>${row.maximum ?? '—'}</td></tr>`);
@@ -1496,6 +1503,62 @@
     } catch (error) { toast(error.message, 'error'); }
   }
 
+  async function showStudentGroupDetails(index) {
+    const group = app.reportStudentGroups?.[index];
+    if (!group) {
+      toast('No se encontró el grupo de intentos seleccionado.', 'error');
+      return;
+    }
+    try {
+      const attempts = await Promise.all(
+        group.attempts.map(attempt => api.get(`attempts/${attempt.id}/`)),
+      );
+      const bestGrade = group.highest_grade === null ? '—' : `${formatGrade(group.highest_grade)} / ${formatGrade(group.max_grade)}`;
+      const tabs = attempts.map((attempt, attemptIndex) =>
+        `<button class="student-attempt-tab ${attemptIndex === 0 ? 'active' : ''}" type="button" role="tab" aria-selected="${attemptIndex === 0}" data-action="student-attempt-tab" data-index="${attemptIndex}">
+          <span>Intento ${escapeHtml(attempt.attempt_number)}</span>
+          <strong>${attempt.grade === null ? 'En curso' : escapeHtml(formatGrade(attempt.grade))}</strong>
+        </button>`).join('');
+      const panels = attempts.map((attempt, attemptIndex) => {
+        const answerReview = attempt.answer_review || [];
+        const correctCount = answerReview.filter(answer => answer.is_correct).length;
+        const incorrectCount = answerReview.length - correctCount;
+        const review = `<div class="teacher-attempt-review">
+          <div class="teacher-attempt-summary">
+            <div><span class="student-card-eyebrow">RESULTADO DEL INTENTO ${escapeHtml(attempt.attempt_number)}</span>
+              <strong>${attempt.grade === null ? 'En curso' : `${escapeHtml(formatGrade(attempt.grade))} / ${escapeHtml(formatGrade(attempt.max_grade))}`}</strong>
+              <small>${escapeHtml(formatDate(attempt.submitted_at || attempt.started_at, { dateStyle: 'medium', timeStyle: 'short' }))}</small></div>
+            ${attempt.grade === null ? '<span class="status-pill pill-amber">En curso</span>' : `<div class="answer-review-counts"><span class="answer-count-correct">✓ ${correctCount} ${correctCount === 1 ? 'correcta' : 'correctas'}</span><span class="answer-count-incorrect">× ${incorrectCount} ${incorrectCount === 1 ? 'incorrecta' : 'incorrectas'}</span></div>`}
+          </div>
+          ${answerReview.length ? `<div class="answer-review">${answerReview.map((answer, answerIndex) => `<article class="answer-review-card ${answer.is_correct ? 'is-correct' : 'is-incorrect'}">
+            <div class="answer-review-question"><span class="answer-review-number">${answerIndex + 1}</span>
+              <div><span class="student-card-eyebrow">${escapeHtml(answer.category)}</span><h4>${escapeHtml(answer.question)}</h4></div>
+              <span class="answer-review-result">${answer.is_correct ? 'Correcta' : 'Incorrecta'}</span>
+            </div>
+            <div class="answer-review-options">
+              <div class="answer-review-option ${answer.is_correct ? 'option-correct' : 'option-selected'}"><span class="answer-review-option-label">Respuesta del estudiante</span>
+                <strong>${answer.selected_letter ? `${escapeHtml(answer.selected_letter)}. ${escapeHtml(answer.selected_text)}` : 'Sin responder'}</strong></div>
+              ${!answer.is_correct ? `<div class="answer-review-option option-correct"><span class="answer-review-option-label">Respuesta correcta</span>
+                <strong>${escapeHtml(answer.correct_letter)}. ${escapeHtml(answer.correct_text)}</strong></div>` : ''}
+            </div>
+            ${answer.feedback ? `<p class="answer-review-feedback"><strong>Retroalimentación:</strong> ${escapeHtml(answer.feedback)}</p>` : ''}
+          </article>`).join('')}</div>` : '<div class="student-results-empty"><h3>Este intento aún no tiene revisión</h3><p>El detalle estará disponible cuando se finalice el intento.</p></div>'}
+        </div>`;
+        return `<section class="student-attempt-tab-panel" data-student-attempt-panel="${attemptIndex}" ${attemptIndex ? 'hidden' : ''}>${review}</section>`;
+      }).join('');
+      const body = `<div class="teacher-group-heading">
+          <div><span class="student-card-eyebrow">ESTUDIANTE</span><h3>${escapeHtml(group.student_name || group.student_username)}</h3>
+            <p>${escapeHtml(group.student_code || group.student_username)} · ${escapeHtml(group.quiz_title)}</p></div>
+          <div><span class="student-card-eyebrow">NOTA MÁS ALTA</span><strong>${escapeHtml(bestGrade)}</strong></div>
+        </div>
+        <div class="student-attempt-tabs" role="tablist" aria-label="Intentos del estudiante">${tabs}</div>
+        ${panels}`;
+      modal('Intentos del estudiante', 'Selecciona un intento para revisar sus respuestas, errores y calificación.', body, { footer: false, wide: true });
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  }
+
   function showImportPreview(result, fileName) {
     app.importDraft = { rows: result.rows, fileName };
     app.importResult = result;
@@ -1716,6 +1779,18 @@
       else if (action === 'import-errors') showImportErrors(id);
       else if (action === 'download-template') downloadTemplate();
       else if (action === 'attempt-detail') showAttemptDetails(id);
+      else if (action === 'student-group-detail') await showStudentGroupDetails(Number(actionElement.dataset.index));
+      else if (action === 'student-attempt-tab') {
+        const selectedIndex = actionElement.dataset.index;
+        $$('.student-attempt-tab', $('#modal-root')).forEach(tab => {
+          const isSelected = tab.dataset.index === selectedIndex;
+          tab.classList.toggle('active', isSelected);
+          tab.setAttribute('aria-selected', String(isSelected));
+        });
+        $$('[data-student-attempt-panel]', $('#modal-root')).forEach(panel => {
+          panel.hidden = panel.dataset.studentAttemptPanel !== selectedIndex;
+        });
+      }
       else if (action === 'export-report') await exportReport(actionElement.dataset.reportType);
       else if (action === 'report-page') {
         app.reportPage = Number(actionElement.dataset.pageNumber) || 1;
